@@ -7,9 +7,10 @@
 # (secreto CRUDO_DEPLOY_KEY, con permiso de escritura solo en ese repo).
 #
 # Después, en las dos corridas (aunque la repesca no capture): `atlas normalizar` pone al día
-# avistamientos, versiones y corridas, `atlas tipo-cambio` relee el BCB, y todo va al repo privado
-# atlas-del-suelo-datos con otra clave (secreto DATOS_DEPLOY_KEY, escritura solo en ese repo).
-# Normalizar es idempotente: si un día quedó sin normalizar, la corrida siguiente lo recupera.
+# avistamientos, versiones y corridas en atlas-del-suelo-datos (privado hoy, público en la etapa 4;
+# secreto DATOS_DEPLOY_KEY, escritura solo en ese repo) y deja versiones_privadas en el clon del
+# crudo, que se empuja de nuevo. `atlas tipo-cambio` relee el BCB. Normalizar es idempotente: si un
+# día quedó sin normalizar (o sin su capa privada), la corrida siguiente lo recupera.
 #
 # Este repo es público y sus logs también: aquí nunca se imprime un aviso ni se sube el crudo
 # como artefacto. `atlas capturar`, `normalizar` y `tipo-cambio` solo imprimen conteos.
@@ -98,24 +99,11 @@ jobs:
 
       - name: Empujar al repo del crudo
         if: steps.decidir.outputs.correr == 'true'
-        working-directory: crudo-repo
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add crudo corridas 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "Nada nuevo para guardar."
-            exit 0
-          fi
           fecha="$(TZ=America/La_Paz date +%F)"
-          git commit --quiet -m "c21 ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura.outputs.estado || 'sin estado' }})"
-          for intento in 1 2 3; do
-            if git push --quiet origin HEAD:main; then exit 0; fi
-            sleep $((intento * 10))
-            git pull --quiet --rebase origin main
-          done
-          echo "::error::No se pudo empujar al repo del crudo."
-          exit 1
+          bash .github/scripts/empujar.sh crudo-repo \
+            "c21 ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura.outputs.estado || 'sin estado' }})" \
+            crudo corridas
 
       # El repo de datos usa su propia clave: GIT_SSH_COMMAND se pisa dentro de cada paso.
       - name: Clonar el repo de datos
@@ -125,8 +113,10 @@ jobs:
 
       # También se normaliza una corrida incompleta: sus avistamientos llevan id_corrida, y las
       # derivadas (etapa 3) no los cuentan como ausencia uniendo con corridas.completa.
+      # Lo privado (coordenada exacta, calle, título...) va al clon del crudo, que nunca se publica;
+      # al repo de datos solo van las capas públicas.
       - name: Normalizar
-        run: atlas normalizar --crudo crudo-repo --datos datos-repo
+        run: atlas normalizar --crudo crudo-repo --datos datos-repo --privado crudo-repo
 
       # El tipo de cambio no detiene nada: si el BCB no responde, se avisa y se sigue.
       - name: Tipo de cambio del BCB
@@ -135,26 +125,20 @@ jobs:
             echo "::warning::No se pudo leer el tipo de cambio del BCB; se reintenta en la próxima corrida."
           fi
 
+      # Segundo commit al crudo, ya con lo privado normalizado. Va antes que los datos: si falla, los
+      # datos no se empujan y la corrida siguiente rehace el día (un día sin capa privada cuenta
+      # como pendiente).
+      - name: Empujar lo privado al repo del crudo
+        run: |
+          fecha="$(TZ=America/La_Paz date +%F)"
+          bash .github/scripts/empujar.sh crudo-repo "c21 ${fecha}: versiones privadas" versiones_privadas
+
       - name: Empujar al repo de datos
-        working-directory: datos-repo
         run: |
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add avistamientos versiones versiones_privadas corridas tipo_cambio 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "Nada nuevo para guardar."
-            exit 0
-          fi
           fecha="$(TZ=America/La_Paz date +%F)"
-          git commit --quiet -m "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})"
-          for intento in 1 2 3; do
-            if git push --quiet origin HEAD:main; then exit 0; fi
-            sleep $((intento * 10))
-            git pull --quiet --rebase origin main
-          done
-          echo "::error::No se pudo empujar al repo de datos."
-          exit 1
+          bash .github/scripts/empujar.sh datos-repo "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})" \
+            avistamientos versiones corridas tipo_cambio
 
       - name: Resultado
         if: steps.decidir.outputs.correr == 'true'
