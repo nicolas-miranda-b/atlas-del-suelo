@@ -1,0 +1,63 @@
+# Catálogo de fuentes de avisos inmobiliarios.
+#
+# Campos:
+#   estado: activa (se lee) | pendiente (falta algo para leerla) | bloqueada (no se toca)
+#   publicable: si | no | a_confirmar (lo derivado de la fuente, no el crudo, que nunca se publica)
+#   verificada: {valor, fecha}: si lo que dice la entrada se comprobó, y cuándo
+#   lector: módulo que la lee; sin lector, `atlas capturar` no la corre
+#
+# Una fuente bloqueada no se reintenta ni se evade: solo se vuelve a mirar con permiso escrito.
+
+version: 1
+
+fuentes:
+  - id: c21
+    nombre: Century 21 Bolivia
+    url: "https://c21.com.bo"
+    acceso: api
+    lector: c21
+    estado: activa
+    publicable: a_confirmar
+    verificada: {valor: true, fecha: 2026-12-03}
+    base_legal: >-
+      robots.txt permite /v/resultados/ y /propiedad/ para cualquier agente (prohíbe fichas
+      técnicas, PDF y rutas de administración). El listado se sirve como JSON público, sin
+      clave ni sesión. Se guardan solo hechos del aviso; los datos de asesores se descartan
+      al leer. Antes de publicar se le escribe a C21.
+    notas: >-
+      Detrás de Cloudflare; sin desafío con pocos pedidos espaciados (2026-12-03). El robots.txt
+      declara Content-Signal search=yes, ai-train=no, use=reference: no se entrena ningún modelo
+      con estos datos. Tope de 15 páginas de 100 avisos por consulta: la captura parte por
+      departamento y por tipo de inmueble (ver docs/metodo.md).
+
+  - id: remax
+    nombre: RE/MAX Bolivia
+    url: "https://www.remax.bo"
+    acceso: api
+    estado: pendiente
+    publicable: a_confirmar
+    verificada: {valor: true, fecha: 2026-12-03}
+    base_legal: >-
+      robots.txt permite todo. La API la arma el navegador y todavía no está ubicada; no se
+      encontraron términos de uso. No se lee hasta ubicar una API pública y revisar los términos.
+
+  - id: infocasas
+    nombre: InfoCasas Bolivia
+    url: "https://www.infocasas.com.bo"
+    acceso: html
+    estado: bloqueada
+    publicable: "no"
+    verificada: {valor: true, fecha: 2026-12-03}
+    base_legal: >-
+      Sus condiciones de uso prohíben copiar la información a otra página sin permiso escrito.
+      Solo se lee con ese permiso; se le pide por correo.
+
+  - id: ultracasas
+    nombre: UltraCasas
+    url: "https://www.ultracasas.com"
+    acceso: html
+    estado: bloqueada
+    publicable: "no"
+    verificada: {valor: true, fecha: 2026-12-03}
+    base_legal: >-
+      Respondió 403 a todo. Un 403 es un no: no se insiste ni se evade; se le escribe.
