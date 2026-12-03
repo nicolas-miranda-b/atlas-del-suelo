@@ -1,16 +1,21 @@
-"""Normalización: del crudo diario a las capas de solo agregar del repo de datos.
+"""Normalización: del crudo diario a las capas de solo agregar.
 
 Por cada partición ``crudo/portal=<p>/fecha=<d>/avisos.jsonl.zst`` se escriben, en la carpeta de
-datos (``--datos``):
+datos (``--datos``, el repo que se publicará):
 
 * ``avistamientos/portal=<p>/fecha=<d>/parte.parquet``: una fila por aviso visto ese día;
 * ``versiones/portal=<p>/fecha=<d>/parte.parquet``: una fila por aviso cuyo ``hash_contenido`` (o
   receta) cambió respecto de su última versión conocida, con los campos normalizados que se pueden
   publicar;
-* ``versiones_privadas/portal=<p>/fecha=<d>/parte.parquet``: las mismas filas, con lo que nunca se
-  publica (coordenada exacta, calle, encabezado, precio que el portal oculta, nombre de la oficina);
 * ``corridas/fecha=<d>/corridas.parquet``: copia exacta del archivo del crudo, para unir
   ``id_corrida`` con ``completa`` sin depender del repo del crudo.
+
+Y en la carpeta privada (``--privado``, en el workflow el clon del repo del crudo, que nunca se
+publica):
+
+* ``versiones_privadas/portal=<p>/fecha=<d>/parte.parquet``: las mismas filas que ``versiones``, con
+  lo que nunca se publica (coordenada exacta, calle, encabezado, precio que el portal oculta, nombre
+  de la oficina). Nada de eso entra jamás en la carpeta de datos.
 
 Qué días se procesan: con ``--desde``, todos los del crudo desde esa fecha (relleno). Sin
 ``--desde``, desde el primer día del crudo que falta en los datos o cuya partición fue reemplazada
@@ -155,11 +160,12 @@ ESQUEMA_VERSIONES_PRIVADAS = pa.schema(
     ]
 )
 
-CAPAS = {
-    "avistamientos": ESQUEMA_AVISTAMIENTOS,
-    "versiones": ESQUEMA_VERSIONES,
-    "versiones_privadas": ESQUEMA_VERSIONES_PRIVADAS,
-}
+#: Capas que van al repo de datos (públicas en la etapa 4) y a la carpeta privada.
+CAPAS_PUBLICAS = {"avistamientos": ESQUEMA_AVISTAMIENTOS, "versiones": ESQUEMA_VERSIONES}
+CAPAS_PRIVADAS = {"versiones_privadas": ESQUEMA_VERSIONES_PRIVADAS}
+
+#: Columnas que nunca pueden aparecer en el repo de datos.
+COLUMNAS_PRIVADAS = frozenset(ESQUEMA_VERSIONES_PRIVADAS.names) - {"fecha", "portal", "id_aviso", "hash_contenido"}
 
 
 # ---- Campos ------------------------------------------------------------------ #
@@ -418,11 +424,11 @@ def _corrida_normalizada(datos: Path, portal: str, fecha: date) -> set[str | Non
     return set(valores)
 
 
-def primer_dia_pendiente(crudo: Path, datos: Path, portal: str) -> date | None:
-    """El primer día del crudo que falta en los datos o cuya partición la escribió otra corrida."""
+def primer_dia_pendiente(crudo: Path, datos: Path, privado: Path, portal: str) -> date | None:
+    """El primer día del crudo que falta en los datos o en lo privado, o cuya partición la escribió otra corrida."""
     for dia in dias_del_crudo(crudo, portal):
         normalizada = _corrida_normalizada(datos, portal, dia)
-        if normalizada is None:
+        if normalizada is None or not ruta_capa(privado, "versiones_privadas", portal, dia).is_file():
             return dia
         vigente = almacen.corrida_vigente(crudo, portal, dia)
         if normalizada != {vigente["corrida_id"] if vigente else None}:
@@ -456,7 +462,7 @@ class ResumenDia:
 
 
 def normalizar_dia(
-    crudo: Path, datos: Path, portal: str, fecha: date, ultimas: dict[str, tuple[str, str]]
+    crudo: Path, datos: Path, privado: Path, portal: str, fecha: date, ultimas: dict[str, tuple[str, str]]
 ) -> ResumenDia:
     """Normaliza un día y actualiza ``ultimas`` con las versiones nuevas."""
     vigente = almacen.corrida_vigente(crudo, portal, fecha)
@@ -496,10 +502,10 @@ def normalizar_dia(
         return str(fila["id_aviso"])
 
     # Versiones primero y avistamientos al final: si se corta a la mitad, el día queda pendiente.
-    escribir_tabla(ruta_capa(datos, "versiones", portal, fecha), sorted(versiones, key=orden), ESQUEMA_VERSIONES)
     escribir_tabla(
-        ruta_capa(datos, "versiones_privadas", portal, fecha), sorted(privadas, key=orden), ESQUEMA_VERSIONES_PRIVADAS
+        ruta_capa(privado, "versiones_privadas", portal, fecha), sorted(privadas, key=orden), ESQUEMA_VERSIONES_PRIVADAS
     )
+    escribir_tabla(ruta_capa(datos, "versiones", portal, fecha), sorted(versiones, key=orden), ESQUEMA_VERSIONES)
     escribir_tabla(
         ruta_capa(datos, "avistamientos", portal, fecha),
         sorted(avistamientos.values(), key=orden),
@@ -521,15 +527,24 @@ class ResultadoNormalizacion:
     corridas_copiadas: int
 
 
-def normalizar(crudo: Path, datos: Path, *, desde: date | None = None, portal: str = "c21") -> ResultadoNormalizacion:
-    """Normaliza los días pendientes (o todos desde ``desde``) del crudo en ``datos``."""
+def normalizar(
+    crudo: Path, datos: Path, *, privado: Path, desde: date | None = None, portal: str = "c21"
+) -> ResultadoNormalizacion:
+    """Normaliza los días pendientes (o todos desde ``desde``) del crudo en ``datos`` y ``privado``.
+
+    ``privado`` no puede ser la carpeta de datos (ni estar dentro de ella): lo privado nunca entra
+    al repo que se publica.
+    """
+    destino_privado, destino_datos = privado.resolve(), datos.resolve()
+    if destino_privado == destino_datos or destino_datos in destino_privado.parents:
+        raise ValueError("la carpeta privada no puede estar dentro de la de datos")
     copiadas = copiar_corridas(crudo, datos)
-    inicio = desde if desde is not None else primer_dia_pendiente(crudo, datos, portal)
+    inicio = desde if desde is not None else primer_dia_pendiente(crudo, datos, privado, portal)
     if inicio is None:
         return ResultadoNormalizacion([], copiadas)
     ultimas = ultimas_versiones(datos, portal, inicio)
     dias = [d for d in dias_del_crudo(crudo, portal) if d >= inicio]
-    resumenes = [normalizar_dia(crudo, datos, portal, dia, ultimas) for dia in dias]
+    resumenes = [normalizar_dia(crudo, datos, privado, portal, dia, ultimas) for dia in dias]
     return ResultadoNormalizacion(resumenes, copiadas)
 
 

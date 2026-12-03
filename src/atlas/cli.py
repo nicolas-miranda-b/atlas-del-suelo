@@ -75,7 +75,11 @@ def _normalizar(args: argparse.Namespace) -> int:
     if not (args.crudo / "crudo").is_dir():
         print(f"{args.crudo}: no tiene la carpeta crudo/", file=sys.stderr)
         return 2
-    resultado = normalizar.normalizar(args.crudo, args.datos, desde=args.desde)
+    try:
+        resultado = normalizar.normalizar(args.crudo, args.datos, privado=args.privado, desde=args.desde)
+    except ValueError as exc:
+        print(f"normalizar: {exc}", file=sys.stderr)
+        return 2
     texto = normalizar.resumen_markdown(resultado)
     print(texto)
     _al_resumen_del_job(texto)
@@ -134,7 +138,13 @@ def construir_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("normalizar", help="del crudo a avistamientos, versiones y corridas en el repo de datos")
     p.add_argument("--crudo", required=True, type=Path, help="clon del repo del crudo (con crudo/ y corridas/)")
-    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos (se publicará)")
+    p.add_argument(
+        "--privado",
+        required=True,
+        type=Path,
+        help="dónde va versiones_privadas/ (en el workflow, el clon del crudo); nunca dentro de --datos",
+    )
     p.add_argument(
         "--desde",
         type=date.fromisoformat,

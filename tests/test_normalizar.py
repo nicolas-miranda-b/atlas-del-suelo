@@ -13,8 +13,10 @@ import pytest
 from atlas import almacen, c21, cli, huella
 from atlas.captura import Corrida, capturar_c21
 from atlas.normalizar import (
+    COLUMNAS_PRIVADAS,
     ESQUEMA_AVISTAMIENTOS,
     ESQUEMA_VERSIONES,
+    ResultadoNormalizacion,
     calidad_geo,
     normalizar,
     normalizar_aviso,
@@ -38,6 +40,23 @@ def _capturar(
     instante = datetime(dia.year, dia.month, dia.day, hora, 17, tzinfo=UTC)
     with hacer_cliente(C21Falso(avisos, **opciones)) as cliente:
         return capturar_c21(crudo, cliente, version_codigo="prueba", ahora=lambda: instante, progreso=False)
+
+
+def _normalizar(crudo: Path, datos: Path, **opciones: Any) -> ResultadoNormalizacion:
+    """Como el workflow: lo privado va al clon del crudo. Y en cada corrida se comprueba que no entra a datos."""
+    opciones.setdefault("privado", crudo)
+    resultado = normalizar(crudo, datos, **opciones)
+    _sin_columnas_privadas(datos)
+    return resultado
+
+
+def _sin_columnas_privadas(datos: Path) -> None:
+    """Ningún parquet del árbol de datos tiene una columna privada, ni existe la capa privada."""
+    archivos = sorted(datos.rglob("*.parquet"))
+    assert archivos
+    for archivo in archivos:
+        assert "versiones_privadas" not in archivo.as_posix()
+        assert not set(pq.read_schema(archivo).names) & (COLUMNAS_PRIVADAS | {"descripcion"}), archivo
 
 
 def _filas(datos: Path, capa: str, dia: date) -> list[dict[str, Any]]:
@@ -78,7 +97,7 @@ def test_primer_dia_todo_es_version_nueva(tmp_path: Path, hacer_cliente: HacerCl
     crudo, datos = tmp_path / "crudo", tmp_path / "datos"
     _capturar(crudo, lote(0, 30), DIA_3, hacer_cliente)
 
-    resultado = normalizar(crudo, datos)
+    resultado = _normalizar(crudo, datos)
 
     assert [(d.fecha, d.avistamientos, d.versiones, d.completa) for d in resultado.dias] == [(DIA_3, 30, 30, True)]
     avistamientos = _filas(datos, "avistamientos", DIA_3)
@@ -96,13 +115,14 @@ def test_primer_dia_todo_es_version_nueva(tmp_path: Path, hacer_cliente: HacerCl
 def test_capas_publicas_sin_coordenada_calle_ni_encabezado(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
     crudo, datos = tmp_path / "crudo", tmp_path / "datos"
     _capturar(crudo, lote(0, 5), DIA_3, hacer_cliente)
-    normalizar(crudo, datos)
-    privados = {"lat", "lon", "calle", "encabezado", "precio_portal", "nombre_oficina", "descripcion"}
+    _normalizar(crudo, datos)
+    assert {"lat", "lon", "calle", "encabezado", "precio_portal", "nombre_oficina"} <= COLUMNAS_PRIVADAS
     for capa, esquema in (("avistamientos", ESQUEMA_AVISTAMIENTOS), ("versiones", ESQUEMA_VERSIONES)):
         columnas = set(pq.read_schema(ruta_capa(datos, capa, "c21", DIA_3)).names)
         assert columnas == set(esquema.names)
-        assert not columnas & privados
-    privada = _filas(datos, "versiones_privadas", DIA_3)[0]
+        assert not columnas & COLUMNAS_PRIVADAS
+    # Lo privado queda en el clon del crudo, que nunca se publica.
+    privada = _filas(crudo, "versiones_privadas", DIA_3)[0]
     assert privada["encabezado"].startswith("Departamento inventado")
     assert privada["calle"].startswith("Calle Inventada")
 
@@ -114,7 +134,7 @@ def test_sin_cambio_no_hay_version_y_un_cambio_de_precio_si(tmp_path: Path, hace
     crudo, datos = tmp_path / "crudo", tmp_path / "datos"
     _tres_dias(crudo, hacer_cliente)
 
-    resultado = normalizar(crudo, datos)
+    resultado = _normalizar(crudo, datos)
 
     assert [(d.avistamientos, d.versiones) for d in resultado.dias] == [(30, 30), (30, 1), (30, 2)]
     (cambio,) = _filas(datos, "versiones", DIA_4)
@@ -133,13 +153,13 @@ def test_sin_cambio_no_hay_version_y_un_cambio_de_precio_si(tmp_path: Path, hace
 def test_volver_a_correr_no_duplica(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
     crudo, datos = tmp_path / "crudo", tmp_path / "datos"
     _tres_dias(crudo, hacer_cliente)
-    normalizar(crudo, datos)
+    _normalizar(crudo, datos)
     antes = _bytes(datos)
 
-    assert normalizar(crudo, datos).dias == []
+    assert _normalizar(crudo, datos).dias == []
     assert _bytes(datos) == antes
 
-    relleno = normalizar(crudo, datos, desde=DIA_3)
+    relleno = _normalizar(crudo, datos, desde=DIA_3)
     assert [d.versiones for d in relleno.dias] == [30, 1, 2]
     assert _bytes(datos) == antes
 
@@ -156,20 +176,44 @@ def test_relleno_reconstruye_igual_que_dia_a_dia(tmp_path: Path, hacer_cliente: 
                 destino = crudo_parcial / origen.relative_to(crudo)
                 destino.parent.mkdir(parents=True, exist_ok=True)
                 destino.write_bytes(origen.read_bytes())
-        assert [d.fecha for d in normalizar(crudo_parcial, dia_a_dia).dias] == [dia]
+        assert [d.fecha for d in _normalizar(crudo_parcial, dia_a_dia).dias] == [dia]
+    privado_dia_a_dia = _bytes(crudo_parcial / "versiones_privadas")
 
     # Relleno desde cero y relleno desde el medio sobre datos que ya tienen el primer día.
-    desde_cero = tmp_path / "desde-cero"
-    normalizar(crudo, desde_cero, desde=date(2026, 1, 1))
+    desde_cero, privado_cero = tmp_path / "desde-cero", tmp_path / "privado-cero"
+    _normalizar(crudo, desde_cero, privado=privado_cero, desde=date(2026, 1, 1))
     assert _bytes(desde_cero) == _bytes(dia_a_dia)
+    assert _bytes(privado_cero / "versiones_privadas") == privado_dia_a_dia
 
-    desde_medio = tmp_path / "desde-medio"
-    normalizar(crudo, desde_medio, desde=DIA_3)
-    for archivo in desde_medio.rglob("*.parquet"):
+    desde_medio, privado_medio = tmp_path / "desde-medio", tmp_path / "privado-medio"
+    _normalizar(crudo, desde_medio, privado=privado_medio, desde=DIA_3)
+    for archivo in [*desde_medio.rglob("*.parquet"), *privado_medio.rglob("*.parquet")]:
         if "fecha=2026-12-03" not in archivo.as_posix():
             archivo.unlink()
-    assert [d.fecha for d in normalizar(crudo, desde_medio, desde=DIA_4).dias] == [DIA_4, DIA_5]
+    resultado = _normalizar(crudo, desde_medio, privado=privado_medio, desde=DIA_4)
+    assert [d.fecha for d in resultado.dias] == [DIA_4, DIA_5]
     assert _bytes(desde_medio) == _bytes(dia_a_dia)
+    assert _bytes(privado_medio / "versiones_privadas") == privado_dia_a_dia
+
+
+def test_dia_sin_capa_privada_queda_pendiente(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    # Si se empujaron los datos pero no lo privado, la corrida siguiente rehace el día.
+    crudo, datos, privado = tmp_path / "crudo", tmp_path / "datos", tmp_path / "privado"
+    _tres_dias(crudo, hacer_cliente)
+    _normalizar(crudo, datos, privado=privado)
+    ruta_capa(privado, "versiones_privadas", "c21", DIA_4).unlink()
+
+    assert [d.fecha for d in _normalizar(crudo, datos, privado=privado).dias] == [DIA_4, DIA_5]
+    assert ruta_capa(privado, "versiones_privadas", "c21", DIA_4).is_file()
+
+
+@pytest.mark.parametrize("dentro", ["", "sub"])
+def test_lo_privado_no_puede_ir_dentro_de_datos(tmp_path: Path, hacer_cliente: HacerCliente, dentro: str) -> None:
+    crudo, datos = tmp_path / "crudo", tmp_path / "datos"
+    _capturar(crudo, lote(0, 3), DIA_3, hacer_cliente)
+    with pytest.raises(ValueError, match="privada"):
+        normalizar(crudo, datos, privado=datos / dentro)
+    assert not datos.exists()
 
 
 def test_repesca_que_reemplaza_la_particion_se_vuelve_a_normalizar(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
@@ -177,7 +221,7 @@ def test_repesca_que_reemplaza_la_particion_se_vuelve_a_normalizar(tmp_path: Pat
     # A la mañana un desafío corta la corrida: queda una partición incompleta.
     manana = _capturar(crudo, lote(0, 900), DIA_3, hacer_cliente, desafio_desde=2)
     assert not manana.completa
-    (dia,) = normalizar(crudo, datos).dias
+    (dia,) = _normalizar(crudo, datos).dias
     assert (dia.avistamientos, dia.completa) == (100, False)
     # Las derivadas unen avistamientos con corridas para no contar esta corrida como ausencia.
     (fila_corrida,) = almacen.leer_corridas(datos, DIA_3)
@@ -186,7 +230,7 @@ def test_repesca_que_reemplaza_la_particion_se_vuelve_a_normalizar(tmp_path: Pat
 
     # La repesca completa reemplaza la partición: el normalizador la detecta y rehace el día.
     _capturar(crudo, lote(0, 150), DIA_3, hacer_cliente, hora=16)
-    resultado = normalizar(crudo, datos)
+    resultado = _normalizar(crudo, datos)
     assert [(d.avistamientos, d.versiones, d.completa) for d in resultado.dias] == [(150, 150, True)]
     assert resultado.corridas_copiadas == 1
     assert [f["completa"] for f in almacen.leer_corridas(datos, DIA_3)] == [False, True]
@@ -243,13 +287,13 @@ def test_precio_oculto_no_se_publica(tmp_path: Path, hacer_cliente: HacerCliente
     avisos = lote(0, 3)
     avisos[0]["ocultarPrecioInternet"] = True
     _capturar(crudo, avisos, DIA_3, hacer_cliente)
-    normalizar(crudo, datos)
+    _normalizar(crudo, datos)
     oculto = "100000"
     for capa in ("avistamientos", "versiones"):
         filas = {f["id_aviso"]: f for f in _filas(datos, capa, DIA_3)}
         assert filas[oculto]["precio"] is None
         assert filas["100001"]["precio"] is not None
-    privadas = {f["id_aviso"]: f for f in _filas(datos, "versiones_privadas", DIA_3)}
+    privadas = {f["id_aviso"]: f for f in _filas(crudo, "versiones_privadas", DIA_3)}
     assert privadas[oculto]["precio_portal"] == 50_000.0
 
 
@@ -299,14 +343,26 @@ def test_cli_normalizar_imprime_conteos_y_nunca_avisos(
     resumen = tmp_path / "resumen.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(resumen))
 
-    assert cli.main(["normalizar", "--crudo", str(crudo), "--datos", str(datos)]) == 0
+    assert cli.main(["normalizar", "--crudo", str(crudo), "--datos", str(datos), "--privado", str(crudo)]) == 0
 
     salida = capsys.readouterr().out
     assert "| 2026-12-03 | 12 | 12 | sí |" in salida
+    _sin_columnas_privadas(datos)
+    assert ruta_capa(crudo, "versiones_privadas", "c21", DIA_3).is_file()
     for texto in (salida, resumen.read_text(encoding="utf-8")):
         assert "nventad" not in texto
         assert "100001" not in texto
 
 
 def test_cli_normalizar_sin_crudo(tmp_path: Path) -> None:
-    assert cli.main(["normalizar", "--crudo", str(tmp_path / "no-existe"), "--datos", str(tmp_path / "d")]) == 2
+    argumentos = ["--crudo", str(tmp_path / "no-existe"), "--datos", str(tmp_path / "d"), "--privado", str(tmp_path)]
+    assert cli.main(["normalizar", *argumentos]) == 2
+
+
+def test_cli_normalizar_exige_privado_fuera_de_datos(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    crudo, datos = tmp_path / "crudo", tmp_path / "datos"
+    _capturar(crudo, lote(0, 3), DIA_3, hacer_cliente)
+    with pytest.raises(SystemExit):
+        cli.main(["normalizar", "--crudo", str(crudo), "--datos", str(datos)])
+    assert cli.main(["normalizar", "--crudo", str(crudo), "--datos", str(datos), "--privado", str(datos)]) == 2
+    assert not datos.exists()
