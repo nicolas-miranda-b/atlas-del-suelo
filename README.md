@@ -21,14 +21,17 @@ alquiler), la sanea con una lista blanca y la guarda en un repositorio privado d
 - `corridas/fecha=AAAA-MM-DD/corridas.parquet`: una fila por corrida, con el total que declara el
   portal, los avisos vistos y si la corrida quedó completa.
 
-Después la normaliza en otro repositorio privado, de datos, en capas Parquet de solo agregar:
+Después la normaliza en otro repositorio, de datos (privado por ahora, pensado para publicarse), en
+capas Parquet de solo agregar:
 
 - `avistamientos/`: cada aviso visto cada día;
 - `versiones/`: una fila cada vez que cambia el contenido de un aviso (no los contadores), con
-  operación, tipo, precio, m², dormitorios, zona y celda H3; `versiones_privadas/` guarda aparte la
-  coordenada exacta, la calle y el título, que nunca se publican;
+  operación, tipo, precio, m², dormitorios, zona y celda H3;
 - `corridas/`: copia de la del crudo, para saber qué días se vieron completos;
 - `tipo_cambio/`: la serie diaria USD/BOB oficial del Banco Central de Bolivia.
+
+La coordenada exacta, la calle y el título de cada versión, que nunca se publican, quedan aparte en
+`versiones_privadas/`, dentro del repositorio del crudo.
 
 Todavía no se publican datos: la agrupación en proyectos, las derivadas y el explorador son etapas
 siguientes. Cómo se recorre el portal, cuándo una corrida cuenta como completa y cómo se normaliza:
@@ -38,7 +41,7 @@ siguientes. Cómo se recorre el portal, cuándo una corrida cuenta como completa
 atlas humo                                    # dos pedidos: ¿el runner llega a C21 sin desafío?
 atlas capturar --portal c21 --salida <dir>    # la captura del día
 atlas estado-hoy --portal c21 --salida <dir>  # completa | incompleta | falta (para la repesca)
-atlas normalizar --crudo <dir> --datos <dir>  # lo pendiente; --desde AAAA-MM-DD reconstruye
+atlas normalizar --crudo <dir> --datos <dir> --privado <dir>  # lo pendiente; --desde reconstruye
 atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
 ```
 

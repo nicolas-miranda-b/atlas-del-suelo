@@ -32,9 +32,10 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 - Verificar antes de commitear: `ruff check .`, `ruff format --check .`, `mypy`, `pytest`.
 - Versiones fijadas con `==` en `pyproject.toml`. Archivos con fin de línea LF.
 - Lo capturado vive en el repo privado `atlas-del-suelo-crudo`, nunca aquí (`.gitignore` lo excluye).
-  Lo normalizado vive en el repo privado `atlas-del-suelo-datos`. Solo el workflow empuja a esos dos.
+  Lo normalizado vive en el repo `atlas-del-suelo-datos` (privado hoy, público en la etapa 4). Solo el
+  workflow empuja a esos dos.
 - Coordenada exacta, calle, título libre, precio oculto y nombre de oficina van solo en
-  `versiones_privadas`; ninguna otra capa los lleva. Antes de hacer público el repo de datos hay que
-  sacar esa capa de su historia (ver `docs/metodo.md` §8).
+  `versiones_privadas`, que se escribe en el repo del crudo (`--privado`), **nunca** en el de datos.
+  Ninguna capa del repo de datos lleva esas columnas (ver `docs/metodo.md` §8).
 - Para mirar el crudo a mano en Windows, `python -X utf8`: sin eso la consola muestra «ó» como «�».
 - Método y criterios de completitud: `docs/metodo.md`.

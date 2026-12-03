@@ -103,15 +103,20 @@ menos tan completa como la que la escribió (primero «completa», después cant
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura y empuja el crudo al repo privado `atlas-del-suelo-crudo`; normaliza, lee el tipo de cambio y empuja al repo privado `atlas-del-suelo-datos` |
+| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura y empuja el crudo al repo privado `atlas-del-suelo-crudo`; normaliza, lee el tipo de cambio, empuja `versiones_privadas` al crudo y las capas públicas al repo `atlas-del-suelo-datos` |
 | `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura solo si `atlas estado-hoy` dice `falta` o `incompleta`; normaliza y lee el tipo de cambio siempre |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
 | `humo.yml` | a mano | Dos pedidos para saber si el runner llega a C21 sin desafío |
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
 
 Cada repo tiene su clave de despliegue SSH con escritura solo en él: `CRUDO_DEPLOY_KEY` para el crudo
-y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. El crudo se empuja
-primero: si eso falla, no se normaliza. Una corrida `parcial`, `error` o `bloqueada` marca el job
+y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. El orden es: (1) se
+empuja el crudo recién capturado, y si eso falla no se normaliza; (2) se normaliza; (3) un segundo
+commit al crudo guarda `versiones_privadas/`; (4) se empujan las capas públicas al repo de datos. Si
+falla (3), (4) no corre y la corrida siguiente rehace el día, porque un día sin capa privada cuenta
+como pendiente; si falla (4), lo mismo con el día que falta en los datos. Los tres empujes usan
+`.github/scripts/empujar.sh`, que agrega cada ruta que exista y reintenta el push tres veces.
+Una corrida `parcial`, `error` o `bloqueada` marca el job
 como fallido para que llegue el aviso, pero lo leído, la fila de la corrida y su normalización se
 guardan igual. Normalizar es idempotente y recupera los días pendientes, así que corre en las dos
 corridas aunque la repesca no capture. Si el BCB no responde, el paso del tipo de cambio avisa y el
@@ -119,16 +124,16 @@ job sigue.
 
 ## 8. Normalización (`normalizar.py`, `huella.py`)
 
-`atlas normalizar --crudo <clon del crudo> --datos <clon de datos> [--desde AAAA-MM-DD]` escribe en
-el repo de datos, por portal y día:
+`atlas normalizar --crudo <clon del crudo> --datos <clon de datos> --privado <dir> [--desde AAAA-MM-DD]`
+escribe, por portal y día:
 
-| Capa | Una fila por | Se publica (etapa 4) |
-|---|---|---|
-| `avistamientos/portal=/fecha=/parte.parquet` | aviso visto ese día | Sí |
-| `versiones/portal=/fecha=/parte.parquet` | aviso cuyo contenido cambió respecto de su versión anterior | Sí |
-| `versiones_privadas/portal=/fecha=/parte.parquet` | la misma versión, con lo que nunca se publica | **No** |
-| `corridas/fecha=/corridas.parquet` | corrida (copia exacta del crudo) | Sí |
-| `tipo_cambio/anio=/tc.parquet` | día (ver §9) | Sí |
+| Capa | Dónde | Una fila por | Se publica (etapa 4) |
+|---|---|---|---|
+| `avistamientos/portal=/fecha=/parte.parquet` | repo de datos | aviso visto ese día | Sí |
+| `versiones/portal=/fecha=/parte.parquet` | repo de datos | aviso cuyo contenido cambió respecto de su versión anterior | Sí |
+| `corridas/fecha=/corridas.parquet` | repo de datos | corrida (copia exacta del crudo) | Sí |
+| `tipo_cambio/anio=/tc.parquet` | repo de datos | día (ver §9) | Sí |
+| `versiones_privadas/portal=/fecha=/parte.parquet` | `--privado`: en el workflow, el **repo del crudo** | la misma versión, con lo que nunca se publica | **Nunca** |
 
 **Columnas.**
 
@@ -145,13 +150,15 @@ el repo de datos, por portal y día:
   `encabezado`, `precio_portal`, `nombre_oficina`. Se une con `versiones` por
   `(portal, id_aviso, fecha)`.
 
-**Lo privado va aparte desde ahora.** La coordenada exacta, la calle, el título libre, el precio que
-el portal oculta y el nombre de la oficina viven solo en `versiones_privadas`; las capas públicas ya
-salen recortadas y no hay que acordarse de quitar columnas al publicar. Lo público lleva la celda H3
-de resolución 9 (unos 0,1 km²) en lugar de la coordenada. **Antes de hacer público el repo de datos**
-(etapa 4) hay que sacar `versiones_privadas/` de su historia de git o publicar las capas públicas en
-un repo nuevo: la capa se reconstruye entera desde el crudo con `--desde`, así que se puede mover al
-repo del crudo sin perder nada.
+**Lo privado nunca entra al repo de datos.** La coordenada exacta, la calle, el título libre, el
+precio que el portal oculta y el nombre de la oficina viven solo en `versiones_privadas`, que se
+escribe en la carpeta `--privado`. En el workflow esa carpeta es el clon del repo del crudo, privado
+para siempre, junto al crudo del que sale. El repo de datos lleva solo capas públicas desde el
+primer commit, así que en la etapa 4 se puede hacer público tal cual, sin reescribir su historia.
+`atlas normalizar` se niega a escribir lo privado dentro de la carpeta de datos, y las pruebas
+comprueban que ningún parquet del árbol de datos tiene una columna privada. Lo público lleva la
+celda H3 de resolución 9 (unos 0,1 km²) en lugar de la coordenada. La capa privada se reconstruye
+entera desde el crudo con `--desde`.
 
 **Huellas.** Las dos son los primeros 16 hex del SHA-256 de un JSON canónico del aviso saneado:
 claves ordenadas, textos con los espacios colapsados y en minúsculas (`casefold`), números escritos
@@ -168,11 +175,12 @@ cuyas columnas públicas pueden ser iguales a las de la anterior. `fecha_modific
 `n_fotos` quedan como estaban el día de la versión.
 
 **Qué días se procesan.** Con `--desde`, todos los del crudo desde esa fecha (relleno). Sin `--desde`,
-desde el primer día del crudo que falta en los datos o cuya partición la escribió otra corrida (una
-repesca que dejó una corrida más completa). La última versión conocida de cada aviso sale de las
-versiones de los días anteriores al primero que se procesa. Volver a correr sobre los mismos días
-reescribe los mismos bytes: no duplica nada. En cada día se escriben primero las versiones y al final
-los avistamientos, que marcan el día como hecho.
+desde el primer día del crudo que falta en los datos, que no tiene su `versiones_privadas` en la
+carpeta privada, o cuya partición la escribió otra corrida (una repesca que dejó una corrida más
+completa). La última versión conocida de cada aviso sale de las versiones de los días anteriores al
+primero que se procesa. Volver a correr sobre los mismos días reescribe los mismos bytes: no duplica
+nada. En cada día se escriben primero las versiones privadas y públicas, y al final los
+avistamientos, que marcan el día como hecho.
 
 **Corridas: copia, no referencia.** `corridas/` se copia byte a byte del crudo (todos los días cuyo
 archivo cambió, también los días sin partición de avisos, como un `bloqueada`). Así las derivadas y
