@@ -1,0 +1,70 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "atlas"
+version = "0.1.0"
+description = "Atlas del Suelo: captura diaria de la oferta inmobiliaria publicada en Bolivia, saneada y con control de completitud, para armar la historia que los portales no guardan."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nicolás Miranda Bastos" }]
+keywords = ["inmobiliario", "bolivia", "santa-cruz", "oferta", "precios", "datos-abiertos"]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Natural Language :: Spanish",
+]
+dependencies = [
+    "httpx==0.29.0",
+    "pydantic==2.14.4",
+    "pyarrow==26.0.1",
+    "pyyaml==6.0.4",
+    "zstandard==0.25.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "types-pyyaml==6.0.12.20261122",
+]
+
+[project.scripts]
+atlas = "atlas.cli:main"
+
+[project.urls]
+Repository = "https://github.com/nicolas-miranda-b/atlas-del-suelo"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/atlas"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PT", "RUF"]
+# Textos en español: «×», «−», «²» y comillas tipográficas son a propósito.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# pyarrow no trae anotaciones de tipos (py.typed).
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

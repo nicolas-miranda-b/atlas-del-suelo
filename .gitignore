@@ -1,0 +1,27 @@
+# Entorno
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Cachés de herramientas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+
+# Lo capturado nunca va en este repositorio (va al repo privado del crudo).
+crudo/
+corridas/
+salida/
+*.jsonl.zst
+*.parquet
