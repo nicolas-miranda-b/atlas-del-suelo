@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -85,7 +86,7 @@ _PREFIJO = re.compile(
 # Nombre antes de una palabra de marca («X Tower», «X Residence»).
 _SUFIJO = re.compile(
     r"(?P<nombre>(?:[^\W\d_][\w'&.]*\s+){0,2}[^\W\d_][\w'&.]*)\s+"
-    r"(?P<marca>towers?|residences?|living|lofts?|homes?|plaza|park|garden)\b",
+    r"(?P<marca>towers?|residences?|living|homes?|plaza|park|garden)\b",
     re.IGNORECASE,
 )
 _COMILLAS = re.compile(r"[\"“”«»]\s*([^\"“”«»]{2,60}?)\s*[\"“”«»]")
@@ -114,7 +115,7 @@ _GENERICAS = _PARADAS | _palabras(
     """
     casa casas terreno terrenos lote lotes local oficina penthouse duplex loft inmueble propiedad
     inversion oportunidad credito directo financiamiento m2 mts precio ocasion remate gran
-    vista panoramica balcon parqueo garaje baulera piscina estudio
+    vista panoramica balcon parqueo garaje baulera piscina estudio tipo modelo ochava flex monoflex
     cerrado cerrada privado privada familiar seguro segura centrico amplio amplia
     equipetrol equipetro norte sur este oeste centro urubo anillo radial santa cruz bolivia paz cochabamba
     tarija sucre colegio universidad mercado plaza parque
@@ -238,17 +239,12 @@ def _tramo_es_nombre(tramo: str) -> bool:
     return any(_palabra_propia(p) for p in palabras)
 
 
-def leer_nombre(texto: str) -> str | None:
-    """Nombre del edificio, condominio o proyecto, tal como aparece en el título."""
+def _candidatos(texto: str) -> Iterator[str | None]:
+    """Nombres posibles, del más confiable al menos: palabra de edificio, comillas, marca, tramo."""
     for encontrada in _PREFIJO.finditer(texto):
-        resto = _CORTE.split(encontrada.group("resto"), maxsplit=1)[0]
-        nombre = _limpiar_nombre(resto)
-        if nombre:
-            return nombre
+        yield _limpiar_nombre(_CORTE.split(encontrada.group("resto"), maxsplit=1)[0])
     for encontrada in _COMILLAS.finditer(texto):
-        nombre = _limpiar_nombre(re.sub(r"^(?:edificio|condominio|torres?)\s+", "", encontrada.group(1), flags=re.I))
-        if nombre:
-            return nombre
+        yield _limpiar_nombre(re.sub(r"^(?:edificio|condominio|torres?)\s+", "", encontrada.group(1), flags=re.I))
     for encontrada in _SUFIJO.finditer(texto):
         # Las palabras propias inmediatamente antes de la marca («en venta Brisa Tower» → «Brisa Tower»).
         propias: list[str] = []
@@ -257,17 +253,26 @@ def leer_nombre(texto: str) -> str | None:
                 break
             propias.insert(0, palabra)
         if any(_palabra_propia(p) for p in propias):
-            return f"{' '.join(propias)} {encontrada.group('marca')}"
+            yield f"{' '.join(propias)} {encontrada.group('marca')}"
     tramos = [t.strip(" .") for t in _SEPARADORES.split(texto)]
     if len(tramos) > 1:
-        for tramo in tramos:
-            if _tramo_es_nombre(tramo):
-                return tramo
+        yield from (tramo for tramo in tramos if _tramo_es_nombre(tramo))
+
+
+def leer_nombre(texto: str, lugares: frozenset[str] = frozenset()) -> str | None:
+    """Nombre del edificio, condominio o proyecto, tal como aparece en el título.
+
+    ``lugares`` son nombres de zonas, barrios y ciudades ya normalizados (:func:`normalizar_nombre`):
+    un candidato que es un lugar («Sopocachi», «Equipetrol Norte») no es un nombre de edificio.
+    """
+    for nombre in _candidatos(texto):
+        if nombre and normalizar_nombre(nombre) not in lugares:
+            return nombre
     return None
 
 
-def leer(encabezado: str | None) -> LecturaReglas:
-    """Aplica todas las reglas a un encabezado."""
+def leer(encabezado: str | None, lugares: frozenset[str] = frozenset()) -> LecturaReglas:
+    """Aplica todas las reglas a un encabezado (``lugares``: ver :func:`leer_nombre`)."""
     if not encabezado:
         return LecturaReglas()
     dormitorios, varias = leer_dormitorios(encabezado)
@@ -276,7 +281,7 @@ def leer(encabezado: str | None) -> LecturaReglas:
         dormitorios=dormitorios,
         varias_tipologias=varias,
         etapa=leer_etapa(encabezado),
-        nombre=leer_nombre(encabezado),
+        nombre=leer_nombre(encabezado, lugares),
         entrega_anio=anio,
         entrega_mes=mes,
     )

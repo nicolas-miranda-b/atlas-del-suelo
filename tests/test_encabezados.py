@@ -118,3 +118,10 @@ def test_leer_junta_todo() -> None:
     assert (lectura.dormitorios, lectura.etapa, lectura.nombre) == (2, "preventa", "ORBITA 2")
     assert (lectura.entrega_anio, lectura.entrega_mes) == (2028, 6)
     assert leer(None) == leer("")
+
+
+def test_un_lugar_no_es_nombre_de_edificio() -> None:
+    lugares = frozenset({"loma inventada", "villa ficticia"})
+    assert leer_nombre("Departamento en venta - Loma Inventada", lugares) is None
+    assert leer_nombre("Departamento en venta - Villa Ficticia - Edificio Lunaria", lugares) == "Lunaria"
+    assert leer_nombre("Departamento en venta - Loma Inventada") == "Loma Inventada"
