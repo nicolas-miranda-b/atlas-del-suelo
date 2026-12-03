@@ -1,0 +1,30 @@
+# Prueba de humo: ¿el runner de GitHub llega a C21 sin desafío de Cloudflare?
+# Hace dos pedidos (robots.txt y la página 1 del listado de venta) e informa el código HTTP,
+# las cabeceras server, cf-ray y content-type, si hubo desafío y totalHits. Nunca imprime el cuerpo.
+# Si hay desafío o 403, es un «no» hasta hablar con C21: no se reintenta ni se evade.
+name: Humo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  humo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Instalar
+        run: pip install -e .
+
+      - name: Dos pedidos a C21
+        run: atlas humo

@@ -1,0 +1,29 @@
+# GitHub desactiva los workflows programados de un repo público tras 60 días sin actividad.
+# Una vez al mes se vuelven a habilitar el diario y este mismo, lo que reinicia esa cuenta.
+#
+# Se usa el mismo pedido que hace `gh workflow enable` (PUT .../enable), pero directo a la API:
+# así responde igual esté el workflow activo o desactivado, y el paso no depende de cómo el
+# comando de gh elige el workflow.
+name: Mantener vivo
+
+on:
+  schedule:
+    - cron: "41 11 3 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  habilitar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Habilitar los workflows programados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in diario.yml mantener-vivo.yml; do
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/enable"
+            echo "${workflow}: habilitado"
+          done

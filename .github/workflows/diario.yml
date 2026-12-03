@@ -1,0 +1,121 @@
+# Captura diaria de C21 en todo Bolivia (venta y renta).
+#
+# - 10:17 UTC (06:17 en Bolivia): la captura del día. Un minuto poco usado, lejos de la hora en punto.
+# - 16:17 UTC (12:17 en Bolivia): la repesca. Solo corre si la partición de hoy falta o quedó incompleta.
+#
+# El crudo saneado va al repo privado atlas-del-suelo-crudo con una clave de despliegue
+# (secreto CRUDO_DEPLOY_KEY, con permiso de escritura solo en ese repo).
+#
+# Este repo es público y sus logs también: aquí nunca se imprime un aviso ni se sube el crudo
+# como artefacto. `atlas capturar` solo imprime conteos.
+name: Diario
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+    - cron: "17 16 * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "captura (siempre corre) o repesca (solo si hoy falta o quedó incompleta)"
+        type: choice
+        options: [captura, repesca]
+        default: repesca
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diario
+  cancel-in-progress: false
+
+env:
+  REPO_CRUDO: git@github.com:nicolas-miranda-b/atlas-del-suelo-crudo.git
+
+jobs:
+  capturar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Instalar
+        run: pip install -e .
+
+      - name: Clave de despliegue del repo del crudo
+        env:
+          CRUDO_DEPLOY_KEY: ${{ secrets.CRUDO_DEPLOY_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CRUDO_DEPLOY_KEY" > ~/.ssh/crudo
+          chmod 600 ~/.ssh/crudo
+          # Clave de host publicada por GitHub (no se confía en ssh-keyscan).
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          echo "GIT_SSH_COMMAND=ssh -i ~/.ssh/crudo -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+
+      - name: Clonar el repo del crudo
+        run: git clone --quiet --depth 1 "$REPO_CRUDO" crudo-repo
+
+      - name: ¿Hace falta correr?
+        id: decidir
+        run: |
+          modo="captura"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            modo="${{ inputs.modo }}"
+          elif [ "${{ github.event.schedule }}" = "17 16 * * *" ]; then
+            modo="repesca"
+          fi
+          correr="true"
+          if [ "$modo" = "repesca" ]; then
+            estado="$(atlas estado-hoy --portal c21 --salida crudo-repo)"
+            echo "Repesca: la partición de hoy está «$estado»."
+            if [ "$estado" = "completa" ]; then correr="false"; fi
+          fi
+          echo "modo=$modo" >> "$GITHUB_OUTPUT"
+          echo "correr=$correr" >> "$GITHUB_OUTPUT"
+
+      - name: Capturar C21
+        id: captura
+        if: steps.decidir.outputs.correr == 'true'
+        run: |
+          set +e
+          atlas capturar --portal c21 --salida crudo-repo
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Empujar al repo del crudo
+        if: steps.decidir.outputs.correr == 'true'
+        working-directory: crudo-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crudo corridas 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Nada nuevo para guardar."
+            exit 0
+          fi
+          fecha="$(TZ=America/La_Paz date +%F)"
+          git commit --quiet -m "c21 ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura.outputs.estado || 'sin estado' }})"
+          for intento in 1 2 3; do
+            if git push --quiet origin HEAD:main; then exit 0; fi
+            sleep $((intento * 10))
+            git pull --quiet --rebase origin main
+          done
+          echo "::error::No se pudo empujar al repo del crudo."
+          exit 1
+
+      - name: Resultado
+        if: steps.decidir.outputs.correr == 'true'
+        run: |
+          codigo="${{ steps.captura.outputs.codigo }}"
+          case "$codigo" in
+            0) echo "Corrida completa." ;;
+            3) echo "::warning::Corrida parcial: no quedó completa (ver el resumen)."; exit 1 ;;
+            2) echo "::error::C21 bloqueó la corrida (desafío, 403 o robots.txt). No se reintenta ni se evade."; exit 1 ;;
+            *) echo "::error::La corrida falló (código ${codigo:-desconocido})."; exit 1 ;;
+          esac
