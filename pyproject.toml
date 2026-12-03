@@ -19,6 +19,7 @@ classifiers = [
 dependencies = [
     "httpx==0.29.0",
     "pydantic==2.14.4",
+    "h3==4.5.1",
     "pyarrow==26.0.1",
     "pyyaml==6.0.4",
     "zstandard==0.25.0",
@@ -61,8 +62,8 @@ files = ["src", "tests"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-# pyarrow no trae anotaciones de tipos (py.typed).
-module = ["pyarrow", "pyarrow.*"]
+# pyarrow y h3 no traen anotaciones de tipos (py.typed).
+module = ["pyarrow", "pyarrow.*", "h3", "h3.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

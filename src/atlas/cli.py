@@ -1,4 +1,4 @@
-"""Línea de comandos: ``atlas humo``, ``atlas capturar`` y ``atlas estado-hoy``.
+"""Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar`` y ``tipo-cambio``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras.
 """
@@ -9,9 +9,11 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
-from atlas import __version__, almacen, captura, fuentes, humo
+from atlas import __version__, almacen, captura, fuentes, humo, normalizar, tipo_cambio
+from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
 
 
@@ -69,6 +71,49 @@ def _estado_hoy(args: argparse.Namespace) -> int:
     return 0
 
 
+def _normalizar(args: argparse.Namespace) -> int:
+    if not (args.crudo / "crudo").is_dir():
+        print(f"{args.crudo}: no tiene la carpeta crudo/", file=sys.stderr)
+        return 2
+    try:
+        resultado = normalizar.normalizar(args.crudo, args.datos, privado=args.privado, desde=args.desde)
+    except ValueError as exc:
+        print(f"normalizar: {exc}", file=sys.stderr)
+        return 2
+    texto = normalizar.resumen_markdown(resultado)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
+def _tipo_cambio(args: argparse.Namespace) -> int:
+    hoy = almacen.fecha_bolivia(almacen.ahora_utc())
+    hasta: date = args.hasta or hoy
+    desde: date = args.desde or date(hasta.year - 1, 12, 1)
+    if desde > hasta:
+        print("--desde es posterior a --hasta", file=sys.stderr)
+        return 2
+    try:
+        if args.html is not None:
+            fuente = f"archivo:{args.html.name}"
+            cotizaciones = tipo_cambio.interpretar(args.html.read_text(encoding="utf-8"))
+        else:
+            with ClienteEducado(min_intervalo=tipo_cambio.PAUSA_BCB) as cliente:
+                fuente, cotizaciones = tipo_cambio.descargar(cliente, desde, hasta)
+    except ErrorFuente as exc:
+        print(f"Tipo de cambio: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    cotizaciones = [c for c in cotizaciones if desde <= c.fecha <= hasta]
+    if not cotizaciones:
+        print("El BCB no devolvió cotizaciones en el período pedido.", file=sys.stderr)
+        return 1
+    conteos = tipo_cambio.guardar(args.datos, cotizaciones, fuente)
+    texto = tipo_cambio.resumen_markdown(cotizaciones, conteos)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
 def construir_parser() -> argparse.ArgumentParser:
     """El parser de la línea de comandos."""
     parser = argparse.ArgumentParser(prog="atlas", description="Atlas del Suelo: captura de avisos inmobiliarios.")
@@ -90,6 +135,32 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--portal", required=True, choices=["c21"])
     p.add_argument("--salida", required=True, type=Path)
     p.set_defaults(funcion=_estado_hoy)
+
+    p = sub.add_parser("normalizar", help="del crudo a avistamientos, versiones y corridas en el repo de datos")
+    p.add_argument("--crudo", required=True, type=Path, help="clon del repo del crudo (con crudo/ y corridas/)")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos (se publicará)")
+    p.add_argument(
+        "--privado",
+        required=True,
+        type=Path,
+        help="dónde va versiones_privadas/ (en el workflow, el clon del crudo); nunca dentro de --datos",
+    )
+    p.add_argument(
+        "--desde",
+        type=date.fromisoformat,
+        default=None,
+        help="AAAA-MM-DD: reconstruye todos los días desde esa fecha (relleno); sin él, solo lo pendiente",
+    )
+    p.set_defaults(funcion=_normalizar)
+
+    p = sub.add_parser("tipo-cambio", help="serie diaria USD/BOB del BCB a tipo_cambio/anio=AAAA/tc.parquet")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
+    p.add_argument(
+        "--desde", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, 1-dic del año anterior)"
+    )
+    p.add_argument("--hasta", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, hoy en Bolivia)")
+    p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
+    p.set_defaults(funcion=_tipo_cambio)
     return parser
 
 
