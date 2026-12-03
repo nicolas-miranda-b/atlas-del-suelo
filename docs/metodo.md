@@ -236,8 +236,188 @@ El «�» lo produce la consola: en Windows, un `python` que imprime a una tube
 cp1252, y la terminal UTF-8 muestra la «ó» (0xF3) como «�». `atlas` ya pasa su salida a UTF-8; para
 scripts sueltos, `python -X utf8` (o `PYTHONUTF8=1`). El crudo del 3-dic no tiene ese defecto.
 
-## 11. Lo que no hace todavía
+## 11. Derivadas (`derivar.py`)
 
-Derivadas (`avisos_actuales`, episodios, historial de precios, proyectos), banderas de calidad que
-dependen de varios avisos, conversión a dólares, lectura de descripciones con LLM y explorador: son
-la etapa 3 y leen estas capas.
+`atlas derivar --datos <clon de datos> --privado <carpeta con versiones_privadas> --salida <archivo.duckdb>
+[--config config/] [--publico] [--lector auto|simulado|anthropic] [--cache <dir>] [--tope-llamadas 10]`
+recalcula entera una base DuckDB desde las capas normalizadas. No escribe nada en las capas: es
+idempotente y determinista (mismas capas, misma caché del lector y mismo `config/` → mismas filas).
+La base se escribe en un archivo temporal y reemplaza a la anterior al final. Imprime solo conteos.
+
+| Tabla | Una fila por | Qué lleva |
+|---|---|---|
+| `avisos_actuales` | aviso | última versión, estado (`activo`, `ausente`, `retirado`), precio en USD y USD/m², dormitorios corregidos, lo leído del título, banderas, corredor y proyecto |
+| `episodios` | tramo de presencia de un aviso | inicio, fin, días visto y si terminó en retiro |
+| `historial_precios` | cambio de precio o de moneda | precio en la moneda del aviso, en USD con el tipo de cambio de ese día y la variación |
+| `proyectos` | proyecto | la ficha (§14) |
+| `unidades_proyecto` | aviso asignado a un proyecto | por qué se unió, estado, tipología, m² y precio |
+| `oferta_corredor_mes` | corredor × mes × operación × tipo × (dormitorios o etapa) | n, participación, mediana y p10/p90 de USD/m², precio y m² medianos, fecha de corte |
+| `meta` | clave | fecha de los datos, última corrida completa, versiones (esquema, código, reglas, prompt, receta), lector, tipo de cambio usado, corredores, fuente y aviso |
+
+El esquema completo, tabla por tabla, está en `CLAUDE.md`.
+
+**Precio en dólares.** Se convierte con `tipo_cambio.bob_por_usd` del último día publicado en o antes
+del día en que se vio el precio (el último día visto, en `avisos_actuales`; el día del cambio, en
+`historial_precios`). Nunca `precios.vista` (§8). `usd_m2` usa los m² construidos, o los del terreno
+para terreno y rural.
+
+**Dormitorios.** C21 carga el monoambiente como 1 dormitorio. Si el título dice monoambiente, manda el
+título (`dormitorios = 0`, categoría `mono`); después el portal; si el portal no tiene dato, la regla
+y, al final, el modelo. `dormitorios_por` dice de dónde salió.
+
+**Coordenada útil.** Una coordenada con `calidad_geo = ok` deja de ser útil si en el mismo punto (a 5
+decimales) publican **3 o más oficinas** (`compartida_por_oficinas`: un centroide, no un edificio) o
+avisos de **2 o más zonas** del portal (`varias_zonas`). El 3-dic, entre los departamentos en venta,
+eran 69 en Equipetrol y 51 en Zona Norte. Esos avisos cuentan en las cifras de su corredor (por la
+etiqueta del portal) pero no se agrupan en proyectos ni se dibujan como punto.
+
+**Banderas** (solo venta, solo para no mezclar errores en las medianas):
+
+- `bandera_terreno_usd_m2`: un terreno con precio total menor a USD 5.000 casi siempre publica el
+  precio por m².
+- `bandera_moneda_dudosa`: el USD/m² cae fuera de 250–6.000 en la moneda declarada y dentro si se lee
+  en la otra (un precio en dólares rotulado en bolivianos, o al revés).
+- `bandera_usd_m2_fuera_de_rango`: fuera de 250–6.000 sin esa explicación.
+- `apto_agregados`: tiene USD/m² y ninguna bandera. Solo esos entran en medianas y percentiles.
+
+Los umbrales salen de la distribución del 3-dic (constantes al principio de `derivar.py`).
+
+**Oferta por corredor y mes.** Para cada aviso y mes se toma el precio del último día en que se vio
+ese mes; los atributos (tipo, dormitorios, etapa, corredor) son los de la versión actual. Cada fila es
+un segmento: dormitorios con todas las etapas, o etapa con todos los dormitorios, y el total
+(`todos`/`todas`). `participacion` es la parte del segmento sobre el total del corredor, mes,
+operación y tipo. **Con n < 5 avisos aptos las cifras quedan nulas y `oculto = true`**.
+
+## 12. Retiro
+
+Un aviso está `activo` si apareció en la última corrida completa; `ausente` si no apareció pero
+todavía no pasaron 3 corridas completas sin verlo; `retirado` cuando pasan **3 corridas completas
+seguidas** sin verlo (`fecha_retiro` es la tercera). Una corrida incompleta, o un día sin corrida, no
+cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual. Si un aviso retirado
+vuelve a aparecer, abre otro episodio y vuelve a `activo`. Con un solo día de datos (3-dic) todos los
+avisos están activos.
+
+## 13. Lectura de los títulos (`encabezados.py`, `lector.py`)
+
+Solo se lee el **título** (`encabezado`, en `versiones_privadas`): ni descripciones ni fichas, que
+obligarían a pedir una página por aviso. Primero reglas, después, solo para lo que las reglas no
+resuelven, un modelo de lenguaje.
+
+**Reglas** (`VERSION_REGLAS`): dormitorios («2 dorm.», «3D», «dos suites», «monoambiente» → 0; «de 1 y
+2 dormitorios» no se adivina: `varias_tipologias`), etapa (preventa, en obra, a estrenar o entrega
+inmediata, usado; por prioridad), nombre (después de «edificio», «condominio», «torre»…, entre comillas,
+antes de una marca como «Tower» o «Residence», o un tramo del título separado por guiones o barras
+con palabras propias) y entrega (mes y año después de «entrega»). Un nombre que es un lugar del
+portal (zona, municipio, departamento) no cuenta como nombre de edificio. El 3-dic, de 314
+departamentos en venta rotulados Equipetrol, la regla coincidió con el portal en 96 de 100 donde los
+dos tenían dormitorios; en Norte, 187 de 190.
+
+**Qué va al modelo.** Los candidatos a proyecto (venta de departamento o casa en condominio) con
+título cuyo nombre o dormitorios no resolvió la regla. Cuando la regla leyó algo, eso queda: el
+modelo solo completa lo que falta. Se ordenan por prioridad (primero lo que cae en un corredor,
+después lo activo) y se cortan con un **tope de llamadas por corrida** (`--tope-llamadas`, 10 por
+omisión, de a 20 títulos). Lo que queda afuera sale con `lectura_pendiente = true` y se lee en la
+corrida siguiente.
+
+**El puerto `LectorLLM`.** Dos implementaciones:
+
+- `LectorSimulado` (por omisión y en las pruebas): determinista, no inventa nada (devuelve lecturas
+  vacías) y no sale a la red.
+- `LectorAnthropic`: Claude Haiku 5.5 (`claude-haiku-5-5`) con salida estructurada (Pydantic). Se usa
+  solo si existe `ANTHROPIC_API_KEY` y está instalado el extra `llm`; si no, el simulado.
+
+Cuidados: antes de enviar se borran teléfonos y correos del título (`sin_contactos`); los títulos van
+como datos delimitados (`<aviso indice="N">…</aviso>`, escapados) y el prompt dice que nunca son
+instrucciones; el esquema de salida no tiene ningún campo de precio ni de m²: **el modelo no fija
+precios ni inventa cifras**; ante la duda, nulo. Cada lectura se guarda en una caché en disco (`--cache`,
+por omisión `cache-lector/` junto a la base) por hash del título y versión del prompt
+(`VERSION_PROMPT`): un título ya leído no se vuelve a pagar. `extraido_por` dice si lo leído salió de
+la `regla`, del `modelo` o del `simulado`.
+
+El 3-dic: 1.839 títulos candidatos en el país; las reglas resolvieron 575 y quedan 1.264 para el
+modelo (996 títulos distintos). En Equipetrol (350 departamentos en venta dentro del polígono), la regla
+leyó el nombre de 137 y todo lo necesario de 123; 227 van al modelo. En Zona Norte (510), 191 y 167;
+343 al modelo. La regla de entrega casi no sirve todavía: solo 19 títulos dicen «entrega».
+
+## 14. Proyectos (`proyectos.py`, `config/proyectos.yaml`)
+
+Un proyecto es un edificio o condominio armado con los avisos que lo publican.
+
+**Candidatos.** Venta de departamento o de casa en condominio con coordenada útil (§11). Dos
+candidatos se comparan si están a ≤ 40 m o en la misma celda H3 de resolución 11; con exactamente el
+mismo nombre normalizado, hasta 150 m (el 3-dic las oficinas ubicaban el mismo edificio con 40 a
+150 m de diferencia y un edificio quedaba partido en cuatro).
+
+**Confirmación.** Se unen si tienen el mismo nombre normalizado (sin acentos, minúsculas, sin
+«edificio», «torre», «condominio»…), o si a uno le falta el nombre y los publica la misma oficina, a
+≤ 40 m, con USD/m² compatibles (a lo sumo 30 % de diferencia; sin precio, la misma coordenada exacta).
+Dos nombres distintos nunca se unen, ni por transitividad.
+
+**Lo que no se fuerza.** Un grupo sin nombre queda **sin asignar** (`sin_nombre`), aunque sean varios
+avisos juntos de una oficina. Una coordenada sospechosa queda sin asignar
+(`coordenada_sospechosa`). El mismo nombre en grupos que no llegaron a unirse no se une: si quedan a
+menos de 2 km se marcan `nombre_repetido_lejos` para revisarlos (más lejos, es otro edificio que se
+llama igual).
+
+**Registro curado** (`config/proyectos.yaml`, validado con Pydantic). Manda sobre lo automático: alias
+(otros nombres del mismo proyecto), `avisos_unir` y `avisos_separar` (`portal:id`), etapa, entrega,
+pisos y unidades totales, cada dato con su `fuente` (URL) y `fecha`. Hoy está vacío, con un ejemplo
+comentado: no se cargan datos de proyectos reales sin una fuente.
+
+**Ficha** (`proyectos`): nombre, corredor, etapa y entrega con su fuente (`encabezado` o `registro`),
+tipologías («mono: 7 · 1: 5 · 2: 2»), rango de m², USD/m² mediana, mínima y máxima (avisos aptos),
+rango de precio, unidades anunciadas, disponibles (vistas en la última corrida completa) y activas,
+primera y última vez, oficinas, celda H3 y un enlace a un aviso de ejemplo.
+
+**Límite.** *Unidades anunciadas no es inventario.* Un proyecto con 20 avisos puede tener 200
+departamentos (o vender 20 de los 20). Varias oficinas pueden publicar la misma unidad, y un aviso
+puede ser un modelo con varias unidades.
+
+El 3-dic: 387 proyectos en el país; 74 en Equipetrol y 139 en Zona Norte (24 y 30 con al menos dos
+avisos). De los departamentos en venta de los dos corredores (860), 298 quedaron en un proyecto, 442
+sin asignar por falta de nombre y 120 por coordenada sospechosa.
+
+## 15. Corredores (`corredores.py`, `config/corredores.geojson`)
+
+Un aviso va al corredor cuyo polígono contiene su coordenada (`corredor_por = poligono`). Si la
+coordenada no sirve, se usa la etiqueta de zona del portal (`corredor_por = etiqueta`). Una coordenada
+buena fuera de todo polígono no tiene corredor: los polígonos mandan.
+
+Los polígonos de esta etapa son **borradores** (`estado: borrador`) y los genera `atlas
+corredores-borrador --duckdb <base local>`: cada celda H3 de resolución 8 (unos 0,7 km²) va a la zona
+del portal con más avisos de coordenada útil en ella (entre todas las zonas del departamento); se
+toman las celdas de la zona con al menos 2 avisos, se rellenan los huecos rodeados, se quedan los
+grupos que pesan al menos 10 % y se toma el contorno exterior. Los vértices son vértices de hexágonos
+redondeados a 4 decimales: ninguno es la coordenada de un aviso. No hace falta una biblioteca de
+geometría (no se agregó `shapely`): la unión es de celdas y el punto en polígono es par-impar.
+Corredores: Equipetrol, Zona Norte y Urubó como control. Los tiene que revisar una persona; el
+explorador los dibuja.
+
+## 16. Local y público
+
+La base local lleva columnas privadas para el explorador y nunca se publica ni se commitea
+(`.gitignore` excluye `*.duckdb` y `cache-lector/`). `atlas derivar` se niega a escribir la base local
+dentro de la carpeta de datos. Con `--publico` escribe las mismas tablas **sin**:
+
+| Tabla | Columnas que se cortan |
+|---|---|
+| `avisos_actuales` | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
+| `proyectos` | `lat`, `lon`, `nombres_oficinas` |
+
+La ubicación pública es la celda H3 de resolución 9 (`h3_9`). El nombre del proyecto sí va (es lo
+que el título anuncia); el título entero no. Una prueba comprueba que la base pública no tiene esas
+columnas ni sus valores. Qué se publica y cómo es la etapa 4.
+
+## 17. Explorador local (`app/`, `explorador.py`)
+
+`streamlit run app/Inicio.py -- --duckdb <ruta>` (o la variable `ATLAS_DUCKDB`) abre la base **solo
+para leer**, con la local o con la pública. Tres páginas: Mapa (avisos, con la base local, o hexágonos
+H3 con n y mediana de USD/m²), Proyectos (tabla, mapa por etapa y ficha con el enlace a cada aviso) y
+Corredores (dos corredores en el mismo segmento y rango de m²). Todas dicen «Precio pedido, no de
+cierre», la fuente y la fecha, y avisan si los datos tienen más de 48 h. Las cifras con n < 5 se
+ocultan, como en `oferta_corredor_mes`.
+
+## 18. Lo que no hace todavía
+
+Publicar las derivadas (Release y página), la ficha imprimible, lote y normativa, y correr `derivar`
+en el workflow diario: etapa 4.

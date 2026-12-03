@@ -33,9 +33,16 @@ capas Parquet de solo agregar:
 La coordenada exacta, la calle y el título de cada versión, que nunca se publican, quedan aparte en
 `versiones_privadas/`, dentro del repositorio del crudo.
 
-Todavía no se publican datos: la agrupación en proyectos, las derivadas y el explorador son etapas
-siguientes. Cómo se recorre el portal, cuándo una corrida cuenta como completa y cómo se normaliza:
-[docs/metodo.md](docs/metodo.md).
+**Etapa 3: derivadas, proyectos y explorador (local).** `atlas derivar` arma una base DuckDB con los
+avisos actuales (activo, ausente o retirado tras 3 corridas completas sin verlo), el precio en dólares
+con el tipo de cambio del día, el historial de precios, los **proyectos** (edificios y condominios
+armados con los avisos que los publican) y la oferta por corredor y mes. Los títulos se leen con reglas
+y, para lo que las reglas no resuelven, con un modelo de lenguaje opcional que nunca fija precios.
+Los corredores (Equipetrol, Zona Norte y Urubó como control) son polígonos borrador en
+[config/corredores.geojson](config/corredores.geojson).
+
+Todavía no se publican datos (etapa 4). Cómo se recorre el portal, cuándo una corrida cuenta como
+completa, cómo se normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
 
 ```
 atlas humo                                    # dos pedidos: ¿el runner llega a C21 sin desafío?
@@ -43,7 +50,21 @@ atlas capturar --portal c21 --salida <dir>    # la captura del día
 atlas estado-hoy --portal c21 --salida <dir>  # completa | incompleta | falta (para la repesca)
 atlas normalizar --crudo <dir> --datos <dir> --privado <dir>  # lo pendiente; --desde reconstruye
 atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
+atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: sin columnas privadas
+atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
 ```
+
+### Explorador local
+
+```
+pip install -e ".[app]"
+streamlit run app/Inicio.py -- --duckdb <ruta a datos.duckdb>
+```
+
+(o `ATLAS_DUCKDB=<ruta> streamlit run app/Inicio.py`). Abre la base solo para leer. Tres páginas:
+**Mapa** (avisos o hexágonos con la mediana de USD/m², con filtros), **Proyectos** (tabla, mapa por
+etapa y ficha con el enlace a cada aviso original) y **Corredores** (dos corredores en el mismo
+segmento y rango de m²). Cifras con menos de 5 avisos, ocultas.
 
 ## Qué se guarda y qué nunca
 

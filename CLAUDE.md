@@ -39,3 +39,59 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
   Ninguna capa del repo de datos lleva esas columnas (ver `docs/metodo.md` §8).
 - Para mirar el crudo a mano en Windows, `python -X utf8`: sin eso la consola muestra «ó» como «�».
 - Método y criterios de completitud: `docs/metodo.md`.
+- Extras: `pip install -e .` es la captura; `.[derivar]` agrega DuckDB, `.[llm]` el SDK de Anthropic,
+  `.[app]` Streamlit, pydeck y pandas; `.[dev]` trae todo. Las pruebas nunca llaman a un LLM real
+  (`conftest.py` borra `ANTHROPIC_API_KEY`): el lector por omisión es el simulado.
+- La base local de `atlas derivar` (sin `--publico`) lleva columnas privadas: nunca va a un commit, a
+  `tests/` ni a una captura commiteada. Fixtures de derivadas: `tests/datos_falsos.py`.
+
+## Esquema de `datos.duckdb` (`atlas derivar`, `VERSION_ESQUEMA = 1`)
+
+Se recalcula entera en cada corrida (`docs/metodo.md` §11–16). Las columnas marcadas *(privada)* no
+existen en la versión `--publico`.
+
+**`avisos_actuales`** (una fila por aviso, clave `portal, id_aviso`)
+
+| Grupo | Columnas |
+|---|---|
+| Identidad | `portal`, `id_aviso`, `url` |
+| Ciclo | `estado` (`activo`, `ausente`, `retirado`), `primera_vez`, `ultima_vez`, `dias_visto`, `en_ultima_completa`, `completas_sin_ver`, `fecha_retiro`, `fecha_version` |
+| Inmueble | `operacion`, `tipo`, `tipo_portal`, `m2_construidos`, `m2_terreno`, `m2_base`, `banos`, `estacionamientos`, `fecha_alta_portal`, `fecha_modificacion_portal`, `id_oficina` |
+| Lugar | `departamento`, `municipio`, `zona`, `corredor`, `corredor_por` (`poligono`, `etiqueta`), `h3_9`, `calidad_geo`, `coordenada_util`, `motivo_coordenada` (`compartida_por_oficinas`, `varias_zonas`, `sin_coordenada`, `baja_precision`…), `avisos_en_coordenada`, `oficinas_en_coordenada` |
+| Precio | `precio`, `moneda`, `precio_oculto`, `fecha_tc`, `bob_por_usd`, `precio_usd`, `usd_m2` |
+| Dormitorios | `dormitorios_portal`, `dormitorios` (corregido; 0 = monoambiente), `categoria_dormitorios` (`mono`, `1`, `2`, `3`, `4+`), `dormitorios_por` (`regla`, `portal`, `modelo`), `varias_tipologias` |
+| Título | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `nombre_por`, `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
+| Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `apto_agregados` |
+| Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `separado_por_registro`) |
+| *(privada)* | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
+
+**`episodios`**: `portal`, `id_aviso`, `episodio`, `inicio`, `fin`, `dias_visto`, `retirado`,
+`fecha_retiro`. Un episodio se corta tras 3 corridas completas sin ver el aviso.
+
+**`historial_precios`**: `portal`, `id_aviso`, `fecha`, `precio`, `moneda`, `precio_anterior`,
+`moneda_anterior`, `evento` (`primero`, `baja`, `sube`, `cambio_moneda`, `oculto`, `visible`),
+`variacion_pct`, `bob_por_usd`, `precio_usd`.
+
+**`proyectos`** (clave `id_proyecto`: `p-…` automático, `r-<id>` del registro): `nombre`,
+`nombre_norm`, `origen` (`automatico`, `registro`), `corredor`, `etapa`, `etapa_fuente`, `etapa_url`,
+`entrega_anio`, `entrega_mes`, `entrega_fuente`, `entrega_url`, `entrega_avisos`, `pisos`,
+`unidades_totales`, `registro_fecha`, `tipologias`, `n_mono`, `n_1d`, `n_2d`, `n_3d`, `n_4d_mas`,
+`n_dorm_sin_dato`, `m2_min`, `m2_max`, `usd_m2_mediana`, `usd_m2_min`, `usd_m2_max`, `precio_usd_min`,
+`precio_usd_max`, `n_precios`, `unidades_anunciadas`, `unidades_disponibles`, `unidades_activas`,
+`primera_vez`, `ultima_vez`, `oficinas` (ids), `n_oficinas`, `nombre_repetido_lejos`, `h3_9`,
+`url_ejemplo`; *(privadas)* `lat`, `lon`, `nombres_oficinas`. Unidades anunciadas no es inventario.
+
+**`unidades_proyecto`**: `id_proyecto`, `portal`, `id_aviso`, `motivo_union` (`nombre`, `oficina`,
+`registro`), `estado`, `en_ultima_completa`, `categoria_dormitorios`, `m2_construidos`, `precio`,
+`moneda`, `precio_usd`, `usd_m2`, `apto_agregados`, `etapa`, `id_oficina`, `primera_vez`, `ultima_vez`,
+`url`.
+
+**`oferta_corredor_mes`**: `corredor`, `mes` (`AAAA-MM`), `operacion`, `tipo`, `dormitorios` (o
+`todos`), `etapa` (o `todas`), `n_avisos`, `n` (aptos), `participacion`, `oculto` (n < 5),
+`usd_m2_mediana`, `usd_m2_p10`, `usd_m2_p90`, `precio_usd_mediana`, `m2_mediana`, `fecha_corte`. Con
+`oculto` las cifras son nulas.
+
+**`meta`** (`clave`, `valor`): `fecha_datos`, `ultima_corrida_completa`, `version_esquema`,
+`version_codigo`, `version_reglas`, `version_prompt`, `receta_hash`, `lector`, `publico`, `fuente`,
+`aviso`, `tipo_cambio_fecha`, `tipo_cambio_bob_por_usd`, `tipo_cambio_fuente`, `corredores`,
+`n_minimo_agregados`, `corridas_para_retiro`.
