@@ -14,21 +14,32 @@ deciden dónde lanzar su próximo proyecto, con qué mezcla de unidades y contra
 
 ## Estado
 
-**Etapa 1: captura.** Una corrida diaria lee Century 21 Bolivia en todo el país (venta y alquiler),
-la sanea con una lista blanca y deja:
+**Etapa 2: normalización.** Una corrida diaria lee Century 21 Bolivia en todo el país (venta y
+alquiler), la sanea con una lista blanca y la guarda en un repositorio privado del crudo:
 
 - `crudo/portal=c21/fecha=AAAA-MM-DD/avisos.jsonl.zst`: un aviso saneado por línea;
 - `corridas/fecha=AAAA-MM-DD/corridas.parquet`: una fila por corrida, con el total que declara el
   portal, los avisos vistos y si la corrida quedó completa.
 
-Lo capturado va a un repositorio privado aparte. Todavía no se publican datos: la normalización,
-el historial de versiones, la agrupación en proyectos y el explorador son etapas siguientes.
-Cómo se recorre el portal y cuándo una corrida cuenta como completa: [docs/metodo.md](docs/metodo.md).
+Después la normaliza en otro repositorio privado, de datos, en capas Parquet de solo agregar:
+
+- `avistamientos/`: cada aviso visto cada día;
+- `versiones/`: una fila cada vez que cambia el contenido de un aviso (no los contadores), con
+  operación, tipo, precio, m², dormitorios, zona y celda H3; `versiones_privadas/` guarda aparte la
+  coordenada exacta, la calle y el título, que nunca se publican;
+- `corridas/`: copia de la del crudo, para saber qué días se vieron completos;
+- `tipo_cambio/`: la serie diaria USD/BOB oficial del Banco Central de Bolivia.
+
+Todavía no se publican datos: la agrupación en proyectos, las derivadas y el explorador son etapas
+siguientes. Cómo se recorre el portal, cuándo una corrida cuenta como completa y cómo se normaliza:
+[docs/metodo.md](docs/metodo.md).
 
 ```
-atlas humo                                   # dos pedidos: ¿el runner llega a C21 sin desafío?
-atlas capturar --portal c21 --salida <dir>   # la captura del día
-atlas estado-hoy --portal c21 --salida <dir> # completa | incompleta | falta (para la repesca)
+atlas humo                                    # dos pedidos: ¿el runner llega a C21 sin desafío?
+atlas capturar --portal c21 --salida <dir>    # la captura del día
+atlas estado-hoy --portal c21 --salida <dir>  # completa | incompleta | falta (para la repesca)
+atlas normalizar --crudo <dir> --datos <dir>  # lo pendiente; --desde AAAA-MM-DD reconstruye
+atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
 ```
 
 ## Qué se guarda y qué nunca
