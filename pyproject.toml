@@ -36,6 +36,7 @@ app = [
     "duckdb==2.0.1",
     "streamlit==1.68.0",
     "pydeck==0.9.3",
+    "pandas==3.1.2",
 ]
 dev = [
     "atlas[derivar,llm,app]",
@@ -70,12 +71,12 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "app"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-# pyarrow y h3 no traen anotaciones de tipos (py.typed).
-module = ["pyarrow", "pyarrow.*", "h3", "h3.*", "pydeck", "pydeck.*"]
+# pyarrow, h3, pydeck y pandas no traen anotaciones de tipos (py.typed).
+module = ["pyarrow", "pyarrow.*", "h3", "h3.*", "pydeck", "pydeck.*", "pandas", "pandas.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
