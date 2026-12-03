@@ -75,6 +75,17 @@ def test_consulta_vacia_responde_404_en_la_pagina_1() -> None:
     assert c21.interpretar(_pedir(falso, c21.Consulta("renta").url(1)), 1) is None
 
 
+def test_404_con_otro_texto_en_una_parte_es_vacia() -> None:
+    # Pando, sin avisos, respondió 404 sin «pagina incorrecto» el 3-dic-2026.
+    respuesta = _json({"error": "sin resultados"}, estado=404)
+    assert c21.interpretar(respuesta, 1, parte=True) is None
+
+
+def test_404_con_otro_texto_en_la_consulta_raiz_es_error() -> None:
+    with pytest.raises(ErrorFuente):
+        c21.interpretar(_json({"error": "sin resultados"}, estado=404), 1)
+
+
 def test_pagina_vacia_con_200_tambien_se_entiende() -> None:
     pagina = c21.interpretar(_json({"totalHits": "0", "results": [], "filtros": []}), 1)
     assert pagina is not None

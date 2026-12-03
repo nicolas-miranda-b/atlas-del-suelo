@@ -246,12 +246,18 @@ def _valores(filtro: Mapping[str, Any] | None) -> list[Mapping[str, Any]]:
     return [v for v in valores if isinstance(v, Mapping)] if isinstance(valores, list) else []
 
 
-def interpretar(respuesta: httpx.Response, pagina: int) -> Pagina | None:
+def interpretar(respuesta: httpx.Response, pagina: int, *, parte: bool = False) -> Pagina | None:
     """Convierte la respuesta en una :class:`Pagina`.
 
-    Devuelve ``None`` si la consulta no tiene avisos (C21 rechaza la página 1 de una consulta
-    vacía con 404). Un 404 en otra página quiere decir que cambió el tope: :class:`FormaCambiada`.
+    Devuelve ``None`` si la consulta no tiene avisos: C21 rechaza con 404 la página 1 de una
+    consulta vacía, a veces con «pagina incorrecto» y a veces con otro texto (Pando, sin avisos,
+    el 3-dic-2026). En una ``parte`` de una partición (un departamento o un tipo), cualquier 404
+    en la página 1 cuenta como vacía: si en realidad tenía avisos, la suma de las partes queda
+    corta frente al total declarado y la corrida sale incompleta. Un 404 en otra página quiere
+    decir que cambió el tope: :class:`FormaCambiada`.
     """
+    if respuesta.status_code == 404 and pagina == 1 and parte:
+        return None
     if respuesta.status_code == 404 and "pagina incorrecto" in respuesta.text[:200]:
         if pagina == 1:
             return None
@@ -345,7 +351,8 @@ class LectorC21:
             raise _TopePaginas
         url = consulta.url(pagina, orden)
         self._robots.exigir(url)
-        leida = interpretar(self._cliente.get(url), pagina)
+        es_parte = consulta.departamento is not None or consulta.tipo is not None
+        leida = interpretar(self._cliente.get(url), pagina, parte=es_parte)
         res.paginas_leidas += 1
         if leida is not None:
             for aviso in leida.avisos:
