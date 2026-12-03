@@ -1,0 +1,35 @@
+# Atlas del Suelo: reglas del repositorio
+
+Captura diaria de avisos inmobiliarios públicos de Bolivia. Este repositorio es **público**: el
+código, los issues y los logs de Actions los puede leer cualquiera. Todo se escribe en español.
+
+## Reglas duras
+
+1. **No se evade nada.** Un desafío anti-bot, un CAPTCHA, un 403 o un `robots.txt` que prohíbe
+   detienen la corrida (`bloqueada`). No se cambia el User-Agent para pasar, no se rotan IPs ni
+   se usan navegadores automatizados para resolver desafíos. Un bloqueo es un «no» hasta hablar
+   con el portal.
+2. **Lista blanca.** De cada aviso pasa solo lo que está en la lista (`LISTA_BLANCA` en
+   `src/atlas/c21.py`). Un campo nuevo se descarta y se cuenta en `campos_descartados`. Agregar
+   un campo a la lista es una decisión explícita, con motivo, nunca para «ver qué trae».
+3. **Nada personal.** Nunca se guardan nombre, teléfono, correo, WhatsApp, foto ni id de asesores.
+   Los teléfonos y correos dentro de textos libres se quitan al leer (`sin_contactos`).
+4. **Nunca imprimir el crudo.** Ni en logs, ni en el resumen del job, ni como artefacto de Actions,
+   ni en un issue. Se imprimen conteos, códigos HTTP y cabeceras (`server`, `cf-ray`, `content-type`).
+5. **Fixtures sintéticos.** Ninguna respuesta real de un portal va a `tests/` ni a un commit. Los
+   datos de prueba se inventan (`tests/c21_falso.py`) con la forma observada.
+6. **Pedidos medidos.** Un pedido por vez, con al menos 3 s entre pedidos en las corridas y 2 s en
+   las pruebas a mano. Las pruebas automáticas no salen a la red (guardián en `tests/conftest.py`).
+7. **Fuentes según el catálogo.** Solo se lee lo que `config/fuentes.yaml` marca `activa`, comprobado
+   y con lector. InfoCasas y UltraCasas están bloqueadas: no se tocan sin permiso escrito.
+8. **Nada de empresas ajenas.** Ni datos, ni código, ni nombres de clientes o empleadores del autor.
+9. **Una vez publicado, nunca se empuja a `main` sin PR.** CI (ruff, formato, mypy estricto, pytest)
+   tiene que estar en verde.
+
+## Cómo se trabaja
+
+- Python 3.12, paquete `atlas` en `src/atlas/`; todo corre con `atlas <comando>` (no hay `make`).
+- Verificar antes de commitear: `ruff check .`, `ruff format --check .`, `mypy`, `pytest`.
+- Versiones fijadas con `==` en `pyproject.toml`. Archivos con fin de línea LF.
+- Lo capturado vive en el repo privado `atlas-del-suelo-crudo`, nunca aquí (`.gitignore` lo excluye).
+- Método y criterios de completitud: `docs/metodo.md`.
