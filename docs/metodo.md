@@ -16,7 +16,8 @@ Lo comprobado el 2026-12-03 con pedidos espaciados (2,5 s) y sin desafío de Clo
 | **Tope de 15 páginas por consulta** (1.500 avisos). La página 16 (y la 50 y la 53) responden 404 con «Parámetro pagina incorrecto» | Páginas 15 (200), 16 (404), 50 (404), 53 (404) de venta |
 | El filtro `pagina` de la respuesta lista las páginas válidas (1–15 si la consulta pasa del tope; 1–12 con 1.126 avisos) | Páginas 1 y 15 de venta; página 1 de departamentos en venta en Santa Cruz |
 | Filtros por tipo y departamento como segmentos: `/tipo_departamento/operacion_venta/en-pais_bolivia/en-estado_santa-cruz/...` | Esa consulta devolvió 1.126 avisos, todos departamentos en venta en Santa Cruz |
-| Volumen: venta 5.255 (Santa Cruz 3.926); renta ≈ 1.040 según el plan | `totalHits` y la agregación por departamento |
+| Volumen: venta 5.255 a las 11 h y 5.254 a las 12 h (Santa Cruz 3.926); renta 1.042 | `totalHits` y la agregación por departamento |
+| Ningún campo fuera de la lista blanca ni de los descartes conocidos en 4 páginas (venta y renta) | Corrida real de prueba con `--max-paginas 2`: `campos_descartados` vacío |
 
 Lo que **se supone** sin haberlo visto: que una consulta sin avisos responde 404 en la página 1
 (se acepta también un 200 con la lista vacía); que el slug de cada departamento es el nombre en
@@ -50,6 +51,8 @@ ninguna parte: la diferencia entre lo que declara una consulta y la suma de sus 
 como `brecha_particion`. El 3-dic la agregación por departamento sumaba 5.254 de 5.255.
 
 Con el volumen del 3-dic, una corrida son unos 90 pedidos; a 3 s entre pedidos, entre 5 y 8 minutos.
+Saneado y comprimido, un aviso ocupa unos 100 bytes: unos 0,6 MB por día y del orden de 250 MB por
+año en el repo del crudo.
 
 ## 4. Saneado (`saneado.py`, lista en `c21.py`)
 
