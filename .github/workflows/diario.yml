@@ -6,8 +6,13 @@
 # El crudo saneado va al repo privado atlas-del-suelo-crudo con una clave de despliegue
 # (secreto CRUDO_DEPLOY_KEY, con permiso de escritura solo en ese repo).
 #
+# Después, en las dos corridas (aunque la repesca no capture): `atlas normalizar` pone al día
+# avistamientos, versiones y corridas, `atlas tipo-cambio` relee el BCB, y todo va al repo privado
+# atlas-del-suelo-datos con otra clave (secreto DATOS_DEPLOY_KEY, escritura solo en ese repo).
+# Normalizar es idempotente: si un día quedó sin normalizar, la corrida siguiente lo recupera.
+#
 # Este repo es público y sus logs también: aquí nunca se imprime un aviso ni se sube el crudo
-# como artefacto. `atlas capturar` solo imprime conteos.
+# como artefacto. `atlas capturar`, `normalizar` y `tipo-cambio` solo imprimen conteos.
 name: Diario
 
 on:
@@ -31,6 +36,7 @@ concurrency:
 
 env:
   REPO_CRUDO: git@github.com:nicolas-miranda-b/atlas-del-suelo-crudo.git
+  REPO_DATOS: git@github.com:nicolas-miranda-b/atlas-del-suelo-datos.git
 
 jobs:
   capturar:
@@ -48,13 +54,15 @@ jobs:
       - name: Instalar
         run: pip install -e .
 
-      - name: Clave de despliegue del repo del crudo
+      - name: Claves de despliegue de los repos del crudo y de datos
         env:
           CRUDO_DEPLOY_KEY: ${{ secrets.CRUDO_DEPLOY_KEY }}
+          DATOS_DEPLOY_KEY: ${{ secrets.DATOS_DEPLOY_KEY }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$CRUDO_DEPLOY_KEY" > ~/.ssh/crudo
-          chmod 600 ~/.ssh/crudo
+          printf '%s\n' "$DATOS_DEPLOY_KEY" > ~/.ssh/datos
+          chmod 600 ~/.ssh/crudo ~/.ssh/datos
           # Clave de host publicada por GitHub (no se confía en ssh-keyscan).
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
           echo "GIT_SSH_COMMAND=ssh -i ~/.ssh/crudo -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
@@ -107,6 +115,45 @@ jobs:
             git pull --quiet --rebase origin main
           done
           echo "::error::No se pudo empujar al repo del crudo."
+          exit 1
+
+      # El repo de datos usa su propia clave: GIT_SSH_COMMAND se pisa dentro de cada paso.
+      - name: Clonar el repo de datos
+        run: |
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git clone --quiet --depth 1 "$REPO_DATOS" datos-repo
+
+      # También se normaliza una corrida incompleta: sus avistamientos llevan id_corrida, y las
+      # derivadas (etapa 3) no los cuentan como ausencia uniendo con corridas.completa.
+      - name: Normalizar
+        run: atlas normalizar --crudo crudo-repo --datos datos-repo
+
+      # El tipo de cambio no detiene nada: si el BCB no responde, se avisa y se sigue.
+      - name: Tipo de cambio del BCB
+        run: |
+          if ! atlas tipo-cambio --datos datos-repo; then
+            echo "::warning::No se pudo leer el tipo de cambio del BCB; se reintenta en la próxima corrida."
+          fi
+
+      - name: Empujar al repo de datos
+        working-directory: datos-repo
+        run: |
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add avistamientos versiones versiones_privadas corridas tipo_cambio 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Nada nuevo para guardar."
+            exit 0
+          fi
+          fecha="$(TZ=America/La_Paz date +%F)"
+          git commit --quiet -m "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})"
+          for intento in 1 2 3; do
+            if git push --quiet origin HEAD:main; then exit 0; fi
+            sleep $((intento * 10))
+            git pull --quiet --rebase origin main
+          done
+          echo "::error::No se pudo empujar al repo de datos."
           exit 1
 
       - name: Resultado
