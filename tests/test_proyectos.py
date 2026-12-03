@@ -286,3 +286,21 @@ def test_ficha_de_proyecto_automatico() -> None:
     assert (resultado["entrega_anio"], resultado["entrega_mes"], resultado["entrega_avisos"]) == (2028, None, 1)
     assert (resultado["oficinas"], resultado["n_oficinas"]) == ("1, 12", 2)
     assert resultado["h3_9"] is not None
+
+
+def test_mismo_nombre_a_menos_de_150_m_se_une_y_otro_lugar_no_se_marca() -> None:
+    avisos = [
+        _aviso(1, nombre="Lunaria", oficina="1"),
+        _aviso(2, norte_m=110, nombre="Lunaria", oficina="2"),  # el mismo edificio, ubicado distinto
+        _aviso(3, norte_m=60, oficina="3"),  # sin nombre, de otra oficina: no se une
+        _aviso(4, norte_m=9000, nombre="Lunaria"),  # otra ciudad o barrio: otro edificio
+    ]
+    agrupacion = agrupar(avisos)
+    assert sorted(sorted(g.miembros) for g in agrupacion.grupos) == [["c21:1", "c21:2"], ["c21:4"]]
+    assert not any(g.nombre_repetido_lejos for g in agrupacion.grupos)
+    assert agrupacion.sin_asignar == {"c21:3": "sin_nombre"}
+
+
+def test_sin_nombre_por_oficina_solo_hasta_40_m() -> None:
+    avisos = [_aviso(1, nombre="Lunaria"), _aviso(2, norte_m=80)]
+    assert agrupar(avisos).sin_asignar == {"c21:2": "sin_nombre"}

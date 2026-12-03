@@ -2,7 +2,8 @@
 
 **Candidatos.** Avisos de venta de departamento o de casa en condominio con coordenada útil (ni
 sospechosa ni de baja precisión). Dos candidatos se comparan si están a ≤ 40 m o en la misma celda
-H3 de resolución 11.
+H3 de resolución 11; si tienen exactamente el mismo nombre normalizado, hasta 150 m (medido el
+3-dic: las oficinas ubican el mismo edificio con 40 a 150 m de diferencia).
 
 **Confirmación.** Se unen si tienen el mismo nombre normalizado, o si a uno (o a los dos) le falta
 el nombre y los publica la misma oficina con USD/m² compatibles (a lo sumo 30 % de diferencia; si
@@ -11,7 +12,8 @@ transitividad: un grupo nunca tiene dos nombres.
 
 **Proyecto.** Un grupo con nombre. Lo que queda sin nombre, aunque sean varios avisos juntos de una
 oficina («edificio probable»), queda **sin asignar**: no se fuerza. El mismo nombre en grupos que no
-llegaron a unirse por distancia no se une: cada grupo se marca ``nombre_repetido_lejos``.
+llegaron a unirse por distancia no se une: si hay otro grupo con ese nombre a menos de 2 km, cada uno
+se marca ``nombre_repetido_lejos`` para revisarlo (más lejos es otro edificio que se llama igual).
 
 **Registro curado** (``config/proyectos.yaml``). Manda sobre lo automático: sus alias se traducen al
 nombre del registro antes de agrupar; todos los grupos con ese nombre (en su corredor, si lo dice) se
@@ -31,6 +33,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import combinations
 from pathlib import Path
 from statistics import median
 from typing import Any, Literal
@@ -43,6 +46,8 @@ from atlas.encabezados import Etapa, normalizar_nombre
 
 RUTA_POR_OMISION = Path("config/proyectos.yaml")
 DISTANCIA_MAXIMA_M = 40.0
+DISTANCIA_MISMO_NOMBRE_M = 150.0
+DISTANCIA_REVISAR_M = 2000.0
 RESOLUCION_EDIFICIO = 11
 TOLERANCIA_USD_M2 = 1.3
 
@@ -227,7 +232,11 @@ def _coordenada(aviso: AvisoAgrupable) -> tuple[float, float]:
 
 
 def _pares(avisos: Sequence[AvisoAgrupable]) -> list[tuple[float, str, str]]:
-    """Pares de candidatos a ≤ 40 m o en la misma celda de resolución 11, con su distancia."""
+    """Pares a ≤ 150 m (o en la misma celda de resolución 11), con su distancia.
+
+    Las celdas de resolución 9 miden unos 174 m de lado: dos puntos a ≤ 150 m están en la misma celda
+    o en celdas vecinas, así que basta con mirar el anillo 1.
+    """
     por_celda: dict[str, list[AvisoAgrupable]] = {}
     celda11: dict[str, str] = {}
     for aviso in avisos:
@@ -242,9 +251,16 @@ def _pares(avisos: Sequence[AvisoAgrupable]) -> list[tuple[float, str, str]]:
                 if a.clave >= b.clave:
                     continue
                 d = distancia_m(*_coordenada(a), *_coordenada(b))
-                if d <= DISTANCIA_MAXIMA_M or celda11[a.clave] == celda11[b.clave]:
+                if celda11[a.clave] == celda11[b.clave]:
+                    d = min(d, DISTANCIA_MAXIMA_M)
+                if d <= DISTANCIA_MISMO_NOMBRE_M:
                     pares.append((d, a.clave, b.clave))
     return sorted(pares)
+
+
+def _centro(avisos: Sequence[AvisoAgrupable]) -> tuple[float, float]:
+    puntos = [_coordenada(a) for a in avisos]
+    return median(p[0] for p in puntos), median(p[1] for p in puntos)
 
 
 def _id_automatico(nombre_norm: str, celda: str) -> str:
@@ -293,7 +309,7 @@ def agrupar(avisos: Sequence[AvisoAgrupable], registro: Registro | None = None) 
             union.unir(a, b)
     for d, a, b in pares:
         aviso_a, aviso_b = por_clave[a], por_clave[b]
-        if nombres[a] and nombres[b]:
+        if d > DISTANCIA_MAXIMA_M or (nombres[a] and nombres[b]):
             continue
         if aviso_a.id_oficina and aviso_a.id_oficina == aviso_b.id_oficina and _compatibles(aviso_a, aviso_b, d):
             union.unir(a, b)
@@ -329,8 +345,14 @@ def agrupar(avisos: Sequence[AvisoAgrupable], registro: Registro | None = None) 
         if clave in por_clave:
             por_registro[proyecto.id].miembros[clave] = "registro"
 
+    centros = {min(claves): _centro([por_clave[c] for c in claves]) for _, claves in automaticos}
+    cerca: set[str] = set()
+    for (nombre_a, claves_a), (nombre_b, claves_b) in combinations(automaticos, 2):
+        if nombre_a == nombre_b:
+            centro_a, centro_b = centros[min(claves_a)], centros[min(claves_b)]
+            if distancia_m(*centro_a, *centro_b) <= DISTANCIA_REVISAR_M:
+                cerca |= {min(claves_a), min(claves_b)}
     usados: Counter[str] = Counter()
-    repetidos = Counter(nombre for nombre, _ in automaticos)
     for nombre_grupo, claves in sorted(automaticos, key=lambda par: (par[0], min(par[1]))):
         primero = min(claves, key=lambda c: (por_clave[c].primera_vez or date.max, c))
         base = _id_automatico(nombre_grupo, h3.latlng_to_cell(*_coordenada(por_clave[primero]), 8))
@@ -342,7 +364,7 @@ def agrupar(avisos: Sequence[AvisoAgrupable], registro: Registro | None = None) 
                 nombre_norm=nombre_grupo,
                 origen="automatico",
                 miembros={c: motivo[c] for c in sorted(claves)},
-                nombre_repetido_lejos=repetidos[nombre_grupo] > 1,
+                nombre_repetido_lejos=min(claves) in cerca,
             )
         )
     grupos.extend(g for g in por_registro.values() if g.miembros)
