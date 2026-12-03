@@ -25,3 +25,8 @@ corridas/
 salida/
 *.jsonl.zst
 *.parquet
+
+# Bases derivadas y caché del lector (se generan con `atlas derivar`; la local lleva columnas privadas)
+*.duckdb
+*.duckdb.wal
+cache-lector/

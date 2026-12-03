@@ -1,6 +1,9 @@
-"""Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar`` y ``tipo-cambio``.
+"""Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
+``derivar`` y ``corredores-borrador``.
 
-Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras.
+Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
+``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
+la captura diaria no lo necesite.
 """
 
 from __future__ import annotations
@@ -114,6 +117,53 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
     return 0
 
 
+def _derivar(args: argparse.Namespace) -> int:
+    from atlas import derivar, lector
+
+    if args.salida.resolve().is_relative_to(args.datos.resolve()) and not args.publico:
+        print("derivar: la base local (con columnas privadas) no puede ir dentro de --datos", file=sys.stderr)
+        return 2
+    cache = args.cache if args.cache is not None else args.salida.parent / "cache-lector"
+    try:
+        resumen = derivar.derivar(
+            args.datos,
+            args.privado,
+            args.salida,
+            config=args.config,
+            lector_llm=lector.crear_lector(args.lector),
+            cache=cache,
+            tope_llamadas=args.tope_llamadas,
+            publico=args.publico,
+            version_codigo=version_codigo(),
+        )
+    except ValueError as exc:
+        print(f"derivar: {exc}", file=sys.stderr)
+        return 2
+    texto = derivar.resumen_markdown(resumen)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
+def _corredores_borrador(args: argparse.Namespace) -> int:
+    import duckdb
+
+    from atlas import corredores
+
+    with duckdb.connect(str(args.duckdb), read_only=True) as con:
+        fecha = con.execute("select valor from meta where clave = 'fecha_datos'").fetchone()
+        puntos = con.execute(
+            "select zona, lat, lon from avisos_actuales "
+            "where coordenada_util and departamento = ? and zona is not null order by portal, id_aviso",
+            [args.departamento],
+        ).fetchall()
+    definiciones = [d for d in corredores.CORREDORES_DEMO if d.departamento == args.departamento]
+    coleccion = corredores.borrador(puntos, definiciones, fecha=fecha[0] if fecha else "")
+    corredores.escribir(args.salida, coleccion)
+    print(f"{len(coleccion['features'])} corredores borrador con {len(puntos)} avisos de referencia en {args.salida}")
+    return 0
+
+
 def construir_parser() -> argparse.ArgumentParser:
     """El parser de la línea de comandos."""
     parser = argparse.ArgumentParser(prog="atlas", description="Atlas del Suelo: captura de avisos inmobiliarios.")
@@ -161,6 +211,34 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--hasta", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, hoy en Bolivia)")
     p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
     p.set_defaults(funcion=_tipo_cambio)
+
+    p = sub.add_parser("derivar", help="recalcula las derivadas (avisos, proyectos, oferta) en un datos.duckdb")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
+    p.add_argument("--privado", required=True, type=Path, help="carpeta con versiones_privadas/ (el clon del crudo)")
+    p.add_argument("--salida", required=True, type=Path, help="archivo .duckdb (se reemplaza entero)")
+    p.add_argument(
+        "--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson y proyectos.yaml"
+    )
+    p.add_argument(
+        "--publico", action="store_true", help="sin columnas privadas (coordenada exacta, título, calle, oficina)"
+    )
+    p.add_argument(
+        "--lector",
+        choices=["auto", "simulado", "anthropic"],
+        default="auto",
+        help="lector de títulos: auto usa Claude solo si existe ANTHROPIC_API_KEY",
+    )
+    p.add_argument(
+        "--cache", type=Path, default=None, help="caché del lector (por omisión, cache-lector/ junto a --salida)"
+    )
+    p.add_argument("--tope-llamadas", type=int, default=10, help="llamadas al modelo por corrida (por omisión 10)")
+    p.set_defaults(funcion=_derivar)
+
+    p = sub.add_parser("corredores-borrador", help="polígonos borrador de los corredores desde un datos.duckdb local")
+    p.add_argument("--duckdb", required=True, type=Path, help="base local de atlas derivar")
+    p.add_argument("--salida", type=Path, default=Path("config/corredores.geojson"))
+    p.add_argument("--departamento", default="Santa Cruz")
+    p.set_defaults(funcion=_corredores_borrador)
     return parser
 
 

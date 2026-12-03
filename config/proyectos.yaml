@@ -1,0 +1,27 @@
+# Registro curado de proyectos: lo que se sabe de cada desarrollo por fuentes públicas
+# (página del desarrollador, prensa). Manda sobre lo automático (ver docs/metodo.md, «Proyectos»).
+#
+# Reglas:
+# - Solo hechos publicados, cada uno con `fuente` (URL) y `fecha` (AAAA-MM-DD en que se vio).
+# - Nada de ventas sin evidencia citada. Si un dato no está publicado, no se escribe.
+# - `alias`: otras formas en que los avisos escriben el nombre.
+# - `avisos_unir` / `avisos_separar`: avisos puntuales, como portal:id (por ejemplo c21:123456).
+# - `corredor`: id de config/corredores.geojson; si está, solo se unen grupos de ese corredor.
+#
+# Ejemplo (inventado; no corresponde a ningún proyecto real):
+#
+#   proyectos:
+#     - id: edificio-ejemplo
+#       nombre: Edificio Ejemplo
+#       alias: [Ejemplo Tower, Torre Ejemplo]
+#       corredor: equipetrol
+#       avisos_unir: [c21:100001]
+#       avisos_separar: [c21:100002]
+#       etapa: {valor: preventa, fuente: "https://ejemplo.invalid/edificio", fecha: 2026-12-03}
+#       entrega: {anio: 2028, mes: 6, fuente: "https://ejemplo.invalid/edificio", fecha: 2026-12-03}
+#       pisos: {valor: 18, fuente: "https://ejemplo.invalid/edificio", fecha: 2026-12-03}
+#       unidades_totales: {valor: 120, fuente: "https://ejemplo.invalid/edificio", fecha: 2026-12-03}
+#       notas: Lo que haga falta aclarar.
+
+version: 1
+proyectos: []

@@ -38,6 +38,13 @@ def sin_actions(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(variable, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def sin_clave_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ninguna prueba usa un modelo real: sin clave, el lector por omisión es el simulado."""
+    for variable in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(variable, raising=False)
+
+
 class Reloj:
     """Reloj falso: dormir avanza el tiempo sin esperar."""
 
