@@ -16,6 +16,7 @@ retire. El detalle técnico de cada fuente, con la fecha en que se comprobó, es
 | InfoCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | UltraCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | Banco Central de Bolivia (tipo de cambio) | Activa, de referencia | Sí (la serie oficial) | 2026-12-03 |
+| Municipio de Santa Cruz de la Sierra (Código de Urbanismo y Obras) | De referencia, citada | Sí: reglas con artículo y página (los PDF, no) | 2026-12-04 |
 
 Una fuente bloqueada no se reintenta ni se evade: solo se vuelve a mirar con permiso escrito.
 
@@ -59,6 +60,14 @@ Respondió 403 a todo. Un 403 es un no: **no se lee nada**, no se insiste ni se 
 
 La serie diaria oficial del tipo de cambio, para pasar a dólares los precios en bolivianos. Un pedido
 por día, respetando el `Crawl-delay` de su `robots.txt`.
+
+### Municipio de Santa Cruz de la Sierra (normativa)
+
+Los Tomos II y III del Código de Urbanismo y Obras, publicados en PDF en el sitio del municipio, para
+el piloto de lote. Se bajaron **una vez** (2026-12-04), no se leen en las corridas y **no se guardan en
+el repositorio** (son de terceros): cada regla de `config/normativa/` cita la URL, el artículo y la
+página, y el YAML guarda el sha256 del PDF leído. Qué se verificó y qué no:
+[docs/normativa.md](docs/normativa.md). No reemplaza una consulta al municipio.
 
 ## Qué se publica y qué nunca
 

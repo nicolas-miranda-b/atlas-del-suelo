@@ -1,0 +1,416 @@
+# Normativa de la faja F3 (uso mixto de alta densidad), tramo sobre la Av. Cristo Redentor entre el
+# 2.º y el 8.º anillo, para el piloto de lote.
+#
+# Cada regla dice su valor, su unidad, su estado (verificado | por_verificar), la fecha en que se
+# leyó y de dónde sale: documento, artículo y página del PDF (y la impresa, si es otra). Lo que no
+# tiene cita exacta queda por_verificar, con valor nulo o con un supuesto rotulado como tal.
+# Los PDF del municipio no van al repositorio: se citan con URL y página. Esquema: src/atlas/normativa.py.
+#
+# No reemplaza una consulta al municipio ni un estudio de suelo.
+
+version: 1
+id: f3-cristo-redentor
+nombre: Faja de uso mixto de alta densidad sobre la Av. Cristo Redentor (2.º a 8.º anillo)
+codigo: F3
+corredor: zona-norte
+ubicacion: >-
+  Lotes con frente al 4.º anillo, a la Av. Internacional y a las avenidas troncales o ejes de desarrollo
+  metropolitano: Av. Cristo Redentor, Av. Grigotá y Av. Virgen de Cotoca (Tomo II, art. 220, inc. 3).
+aplicacion: >-
+  Para el corredor Zona Norte: solo los lotes con frente a la Av. Cristo Redentor en el tramo entre el
+  2.º y el 8.º anillo (fuera del 8.º anillo el IA es otro). Un lote del interior de las unidades
+  vecinales o con frente a otra vía es otra zona o faja y no está cargado. Que un lote concreto sea F3
+  se comprueba en el plano de zonificación y con la línea municipal (ver la regla asignacion_del_lote).
+documentos:
+  tomo_ii:
+    titulo: "Código de Urbanismo y Obras, Tomo II: Urbanismo (GAMSCZ)"
+    url: "https://www.gmsantacruz.gob.bo/pdf/Codigo_de_Urbanismo_y_Obras_TOMO_II.pdf"
+    edicion: >-
+      Texto ordenado con las modificaciones de las Leyes Autonómicas Municipales GAMSCS 59/2015,
+      1005/2018, 1344/2020 y 1869/2026; PDF creado el 2026-04-29, 63 páginas.
+    sha256: afb4146d742afaec1f53f1cac5de654536165a9d797bccd248519b75d325c228
+  tomo_iii:
+    titulo: "Código de Urbanismo y Obras, Tomo III: Edificaciones (GAMSCZ)"
+    url: "https://www.gmsantacruz.gob.bo/pdf/Codigo_de_Urbanismo_y_Obras_TOMO_III.pdf"
+    edicion: >-
+      Texto ordenado con las modificaciones de las Leyes Autonómicas Municipales GAMSCS 59/2015,
+      1005/2018, 1344/2020 y 1869/2026; PDF creado el 2026-04-30, 309 páginas. Los cuadros de cada
+      zona y faja (arts. 415 a 438) son imágenes dentro del PDF: se leyeron como imagen.
+    sha256: 9e30c647305012282859a5579fc6cd484e9460ffb720d94efc7f7c3a4ffc0928
+aviso: >-
+  No reemplaza una consulta al municipio ni un estudio de suelo. Las leyes modificatorias se leyeron a
+  través del texto ordenado del Código, no por separado.
+
+reglas:
+  uso_suelo:
+    nombre: Uso de suelo
+    valor: mixto
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Uso mixto: junto con el habitacional (vivienda multifamiliar incluida) se admiten comercio y
+      servicios de nivel distrital (B) y urbano (A). Las actividades admitidas están en los cuadros de
+      usos según nivel de atendimiento y grado de molestia.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 2)", pagina_pdf: 69}
+      - {documento: tomo_ii, articulo: "316 (uso mixto)", pagina_pdf: 41, pagina_impresa: 40}
+
+  indice_aprovechamiento:
+    nombre: Índice de aprovechamiento (IA)
+    valor: 14.0
+    unidad: m²/m²
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Del 2.º al 8.º anillo. Superficie computable máxima = IA × superficie del terreno. El art. 413 lo
+      condiciona a la verificación previa de la infraestructura de servicios básicos.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 25}
+
+  indice_aprovechamiento_fuera_8_anillo:
+    nombre: Índice de aprovechamiento fuera del 8.º anillo
+    valor: 10.0
+    unidad: m²/m²
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: No lo usa el cálculo de esta zona (tramo del 2.º al 8.º anillo); se deja para comparar.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 25}
+
+  servicios_basicos:
+    nombre: Condición de infraestructura de servicios básicos
+    valor: previa verificación de agua potable, alcantarillado sanitario, electricidad y pavimento
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Sin alcantarillado se puede presentar un sistema alternativo aprobado por el operador; sin
+      pavimento, la aprobación y el compromiso ante el Gobierno Autónomo Municipal.
+    fuentes:
+      - {documento: tomo_iii, articulo: "413 (cuadro, fila F3, y nota 2)", pagina_pdf: 26}
+
+  computo_ia:
+    nombre: Qué computa en el IA
+    valor: >-
+      Computa el 100 % de la superficie útil (espacios cerrados, cubiertos y privados, con sus muros) y
+      el 100 % de las áreas cerradas de uso común. No computan balcones, circulación común cerrada,
+      ascensores, subsuelo ni parqueos.
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "414", pagina_pdf: 28}
+
+  retiro_frontal_obligatorio:
+    nombre: Retiro frontal obligatorio en planta baja (RFO)
+    valor: 5.0
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      En el retiro se pueden poner columnas a 3,00 m de la línea municipal, con una galería de doble
+      altura que abarca los niveles 1 (planta baja) y 2.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3 y consideraciones)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "382, inc. 2", pagina_pdf: 11}
+
+  linea_maxima_construccion:
+    nombre: Línea máxima de construcción sobre el retiro frontal (LMC)
+    valor: 3.0
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Distancia desde la línea municipal. Es la línea máxima del basamento y de la torre; la torre puede
+      elevarse entera sobre ella.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "406, inc. 1", pagina_pdf: 21}
+
+  retiro_frontal_esquina:
+    nombre: Retiro frontal en lotes de esquina
+    valor: en cada uno de sus frentes
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: "«En lotes de esquina se aplicarán las normas en cada uno de sus frentes»."
+    fuentes:
+      - {documento: tomo_iii, articulo: "383, inc. 3", pagina_pdf: 11}
+
+  niveles_basamento:
+    nombre: Niveles del basamento
+    valor: 6
+    unidad: niveles
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "410 (cuadro, fila F3)", pagina_pdf: 23}
+
+  altura_piso_a_piso:
+    nombre: Altura de piso a piso
+    valor: 3.4
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+
+  apoyo_colindancias_basamento:
+    nombre: Apoyo a colindancias laterales y de fondo, hasta la altura del basamento
+    valor: 0.7
+    unidad: fracción de la longitud de cada colindancia
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Por encima del basamento, los niveles cumplen los retiros laterales y de fondo de patio. El apoyo
+      se mide desde el borde externo del muro y no admite tolerancia.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "410 (cuadro, fila F3, y consideración 1)", pagina_pdf: 23}
+      - {documento: tomo_iii, articulo: "404, inc. 3", pagina_pdf: 21}
+
+  apoyo_subsuelo:
+    nombre: Apoyo del subsuelo a colindancias laterales y de fondo
+    valor: 1.0
+    unidad: fracción
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Con ventilación según norma; la losa del subsuelo puede quedar hasta 1,20 m sobre la acera sin
+      restar altura.
+    fuentes:
+      - {documento: tomo_iii, articulo: "404, inc. 1", pagina_pdf: 20}
+
+  retiro_primera_categoria:
+    nombre: Retiro lateral y de fondo de 1.ª categoría, hasta el basamento
+    valor: 3.5
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: Para fachadas de ambientes de 1.ª categoría (dormitorios, estar, comedor, oficinas).
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "452", pagina_pdf: 90}
+      - {documento: tomo_iii, articulo: "442 (categorías de ambientes)", pagina_pdf: 85}
+
+  retiro_segunda_categoria:
+    nombre: Retiro lateral y de fondo de 2.ª categoría, hasta el basamento
+    valor: 3.0
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "455", pagina_pdf: 91}
+
+  retiro_tercera_categoria:
+    nombre: Retiro lateral y de fondo de 3.ª categoría, hasta el basamento
+    valor: 2.0
+    unidad: m
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "458", pagina_pdf: 91}
+
+  incremento_torre_primera:
+    nombre: Incremento del retiro de 1.ª categoría por nivel de torre
+    valor: 0.25
+    unidad: m por nivel
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: "El cuadro lo escribe «3,50 + (0,25 × N.º nivel torre)»."
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "452", pagina_pdf: 90}
+
+  incremento_torre_segunda:
+    nombre: Incremento del retiro de 2.ª categoría por nivel de torre
+    valor: 0.2
+    unidad: m por nivel
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "455", pagina_pdf: 91}
+
+  incremento_torre_tercera:
+    nombre: Incremento del retiro de 3.ª categoría por nivel de torre
+    valor: 0.15
+    unidad: m por nivel
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "458", pagina_pdf: 91}
+
+  conteo_nivel_torre:
+    nombre: Desde qué nivel se cuenta el «N.º nivel torre»
+    valor: desde 1 en el primer nivel sobre el basamento (supuesto)
+    unidad: null
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      El cuadro no dice si el número es el del nivel dentro de la torre o el del edificio. El cálculo
+      cuenta desde 1 en el primer nivel de la torre; si fuera el del edificio, los retiros serían
+      mayores y la torre más angosta. Hay que confirmarlo con la Oficina Técnica.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
+
+  torre_permitida:
+    nombre: Torre sobre el basamento
+    valor: true
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+
+  altura_maxima:
+    nombre: Altura máxima
+    valor: definida por el IA y los retiros laterales y de fondo
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: No hay un número fijo de pisos para la faja.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "413 (cuadro, fila F3)", pagina_pdf: 25}
+      - {documento: tomo_iii, articulo: "408", pagina_pdf: 22}
+
+  factor_ocupacion:
+    nombre: Factor de ocupación del terreno (FOT)
+    valor: no lo fija el cuadro de la faja
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      El art. 401 incorpora el FOT «en algunas zonas»; el cuadro de F3 no lo trae. La huella sale del
+      retiro frontal, la línea máxima, el apoyo a colindancias y los retiros de patio.
+    fuentes:
+      - {documento: tomo_iii, articulo: "401", pagina_pdf: 20}
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+
+  incentivo_ecosostenible:
+    nombre: Incentivo por edificio ecosostenible
+    valor: 0.2
+    unidad: fracción del IA (incremento)
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      «Según reglamento vigente»: las condiciones están en el Reglamento de Edificios Ecosostenibles,
+      que no se leyó. El cálculo no lo aplica salvo que se pida.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "356, incs. 5 y 6", pagina_pdf: 5}
+
+  volumen_adicional_cubierta:
+    nombre: Volumen adicional en la cubierta
+    valor: 0.5
+    unidad: fracción de la superficie cubierta
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Terraza o volumen sobre la cubierta (dúplex, tanques, sala de máquinas, área recreativa) hasta el
+      50 % de la cubierta. El cálculo no lo suma a lo vendible.
+    fuentes:
+      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: tomo_iii, articulo: "615, inc. 5", pagina_pdf: 140}
+
+  superficie_minima_lote:
+    nombre: Superficie mínima de lote
+    valor: 1000.0
+    unidad: m²
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_ii, articulo: "311 (F3)", pagina_pdf: 38, pagina_impresa: 37}
+
+  frente_minimo:
+    nombre: Frente mínimo de lote
+    valor: null
+    unidad: m
+    estado: por_verificar
+    verificado_el: null
+    nota: El art. 311 fija para F3 solo la superficie mínima; no dice frente mínimo ni mínimos en esquina.
+    fuentes:
+      - {documento: tomo_ii, articulo: "311 (F3)", pagina_pdf: 38, pagina_impresa: 37}
+
+  estacionamiento_mayor_80:
+    nombre: Estacionamientos para departamentos de más de 80 m²
+    valor: 1.0
+    unidad: plazas por departamento
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "539 (cuadro, vivienda multifamiliar)", pagina_pdf: 114}
+
+  estacionamiento_menor_80:
+    nombre: Estacionamientos para departamentos de menos de 80 m²
+    valor: 0.25
+    unidad: plazas por departamento (1 cada 4 departamentos o fracción)
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "539 (cuadro, vivienda multifamiliar)", pagina_pdf: 114}
+
+  estacionamiento_exactamente_80:
+    nombre: Estacionamientos para departamentos de 80 m² exactos
+    valor: null
+    unidad: plazas por departamento
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      El cuadro dice «más de 80,00 m²» y «menores a 80,00 m²»: 80 m² exactos no tienen regla. El cálculo
+      les pone 1 plaza por departamento (supuesto conservador).
+    fuentes:
+      - {documento: tomo_iii, articulo: "539", pagina_pdf: 114}
+
+  estacionamiento_visitas:
+    nombre: Estacionamientos de visitas
+    valor: 0.15
+    unidad: fracción de los requeridos por la tipología
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: >-
+      Gratuitos y en áreas comunes del condominio. El artículo no dice cómo se redondea: el cálculo
+      redondea hacia arriba (supuesto).
+    fuentes:
+      - {documento: tomo_iii, articulo: "539 (cuadro, parqueo para visitantes)", pagina_pdf: 114}
+
+  modulo_estacionamiento:
+    nombre: Módulo de superficie por plaza de estacionamiento (vehículo liviano)
+    valor: 25.0
+    unidad: m² por plaza (plaza y circulación)
+    estado: verificado
+    verificado_el: 2026-12-04
+    fuentes:
+      - {documento: tomo_iii, articulo: "531, inc. 10", pagina_pdf: 109}
+
+  area_uso_colectivo:
+    nombre: Área de uso colectivo en conjuntos de más de 20 unidades
+    valor: 0.07
+    unidad: fracción de la superficie del terreno
+    estado: verificado
+    verificado_el: 2026-12-04
+    nota: Recreativa (juegos, piscina, jardines) u otros usos comunes, abiertos o cubiertos.
+    fuentes:
+      - {documento: tomo_iii, articulo: "615, inc. 2", pagina_pdf: 140}
+
+  asignacion_del_lote:
+    nombre: Si un lote concreto es F3
+    valor: null
+    unidad: null
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      La faja se define por el frente del lote (texto del art. 220), pero el límite exacto lo da el
+      plano de zonificación del Plan de Ordenamiento Urbano y Territorial, que no está en texto. Un lote
+      con frentes a vías de distinta categoría toma la norma de la de mayor jerarquía (art. 409).
+    fuentes:
+      - {documento: tomo_ii, articulo: "209 y 220, inc. 3", pagina_pdf: 9, pagina_impresa: 8}
+      - {documento: tomo_iii, articulo: "409", pagina_pdf: 22}
