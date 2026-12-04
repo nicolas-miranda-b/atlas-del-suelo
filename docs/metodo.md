@@ -527,7 +527,7 @@ cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-d
   sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
 
 `--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
-(sílabas al azar), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
+(inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
 enlaces. Está en `outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
 
 ## 21. Publicación (apagada)

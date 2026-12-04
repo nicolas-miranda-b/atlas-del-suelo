@@ -86,8 +86,8 @@ Ejemplos (inventados):
 → {"indice": 2, "nombre_proyecto": "Cuarzo Azul", "dormitorios": 3, "monoambiente": false,
    "etapa": null, "entrega_anio": null, "entrega_mes": null}
 <aviso indice="3">Título: Departamento en venta zona norte
-Descripción: Proyecto Faro Sur, en construcción. Entrega prevista para marzo de 2028.</aviso>
-→ {"indice": 3, "nombre_proyecto": "Faro Sur", "dormitorios": null, "monoambiente": false,
+Descripción: Proyecto Ficticio Cinco, en construcción. Entrega prevista para marzo de 2028.</aviso>
+→ {"indice": 3, "nombre_proyecto": "Ficticio Cinco", "dormitorios": null, "monoambiente": false,
    "etapa": "en_obra", "entrega_anio": 2028, "entrega_mes": 3}
 """
 

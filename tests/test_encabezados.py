@@ -151,7 +151,7 @@ def test_pisos(texto: str, esperado: int | None) -> None:
     assert leer_pisos(texto) == esperado
 
 
-DESCRIPCION = """DEPARTAMENTO EN PRE VENTA, EDIFICIO NEBLINA AZUL
+DESCRIPCION = """DEPARTAMENTO EN PRE VENTA, EDIFICIO FICTICIO UNO
 Av. Inventada y calle Ficticia.
 SUPERFICIE: 52 m2. PISO: 15.
 ENTREGA DICIEMBRE 2027
@@ -161,7 +161,7 @@ Modelo A - Living comedor - Cocina equipada"""
 
 def test_la_descripcion_da_etapa_entrega_nombre_y_pisos() -> None:
     lectura = leer_descripcion(DESCRIPCION)
-    assert (lectura.etapa, lectura.nombre, lectura.pisos) == ("preventa", "NEBLINA AZUL", 20)
+    assert (lectura.etapa, lectura.nombre, lectura.pisos) == ("preventa", "FICTICIO UNO", 20)
     assert (lectura.entrega_anio, lectura.entrega_mes) == (2027, 12)
     # Los dormitorios de una descripción no se leen (suele hablar de varias unidades).
     assert lectura.dormitorios is None
@@ -182,9 +182,9 @@ def test_en_la_descripcion_el_nombre_va_con_mayuscula(texto: str) -> None:
 
 
 def test_en_la_descripcion_un_nombre_con_articulo_sirve() -> None:
-    assert leer_descripcion("Ubicado en el Condominio Las Garzas Moras").nombre == "Las Garzas Moras"
+    assert leer_descripcion("Ubicado en el Condominio Las Ficticias Moras").nombre == "Las Ficticias Moras"
 
 
 def test_en_la_descripcion_un_tramo_suelto_no_es_nombre() -> None:
     assert leer_descripcion("Hermoso departamento - Cocina Italiana - Vista Linda").nombre is None
-    assert leer_nombre("Departamento - Neblina Azul") == "Neblina Azul"
+    assert leer_nombre("Departamento - Ficticio Uno") == "Ficticio Uno"

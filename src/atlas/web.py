@@ -214,7 +214,7 @@ def url_publica(url: str | None) -> str | None:
 
 
 def nombre_para_mostrar(nombre: str | None) -> str | None:
-    """«LUNARIA» → «Lunaria»; una sigla sin vocales («KW») y lo que ya tiene mayúsculas y minúsculas, igual."""
+    """«FICTICIO» → «Ficticio»; una sigla sin vocales («KW») y lo que ya tiene mayúsculas y minúsculas, igual."""
     if not nombre:
         return None
     nombre = " ".join(nombre.split())
@@ -579,42 +579,15 @@ def resumen(datos: Mapping[str, Any], bytes_escritos: int) -> str:
 
 # ---- Ejemplo sintético -------------------------------------------------------------------- #
 
-_SILABAS = (
-    "al",
-    "ba",
-    "be",
-    "ca",
-    "da",
-    "el",
-    "fa",
-    "ga",
-    "la",
-    "li",
-    "lo",
-    "ma",
-    "mi",
-    "na",
-    "ra",
-    "ri",
-    "sa",
-    "ta",
-    "ve",
-    "vi",
-)
-_PREFIJOS = ("Torre", "Edificio", "Condominio", "Residencial", "")
+_PREFIJOS = ("Edificio", "Condominio", "Torre")
 #: USD/m² base de cada corredor en el ejemplo (inventado, del orden de lo publicado).
 _BASE_EJEMPLO = {"equipetrol": 1650.0, "zona-norte": 1250.0, "urubo": 1150.0}
 _M2_EJEMPLO = {0: (30, 45), 1: (45, 72), 2: (70, 115), 3: (110, 175), 4: (160, 260)}
 
 
-def _nombre_inventado(rng: random.Random, usados: set[str]) -> str:
-    while True:
-        palabra = "".join(rng.choice(_SILABAS) for _ in range(3)).capitalize()
-        prefijo = rng.choice(_PREFIJOS)
-        nombre = f"{prefijo} {palabra}".strip()
-        if palabra not in usados:
-            usados.add(palabra)
-            return nombre
+def _nombre_ejemplo(rng: random.Random, id_corredor: str, numero: int) -> str:
+    """Un nombre inequívocamente ficticio: «Edificio de ejemplo E-01» (letra del corredor y número)."""
+    return f"{rng.choice(_PREFIJOS)} de ejemplo {id_corredor[:1].upper()}-{numero:02d}"
 
 
 def _celda_dentro(rng: random.Random, corredor: corredores.Corredor) -> str:
@@ -632,7 +605,6 @@ def ejemplo(lista_corredores: Sequence[corredores.Corredor], *, semilla: int = 2
     """Un ``atlas.json`` sintético y determinista: proyectos, nombres y precios inventados."""
     rng = random.Random(semilla)
     fecha_datos, primera_fecha = date(2026, 12, 4), date(2026, 10, 1)
-    usados: set[str] = set()
     proyectos: list[dict[str, Any]] = []
     unidades: list[dict[str, Any]] = []
     cambios: list[dict[str, Any]] = []
@@ -683,7 +655,7 @@ def ejemplo(lista_corredores: Sequence[corredores.Corredor], *, semilla: int = 2
             proyectos.append(
                 {
                     "id": id_proyecto,
-                    "nombre": _nombre_inventado(rng, usados),
+                    "nombre": _nombre_ejemplo(rng, corredor.id, i + 1),
                     "corredor": corredor.id,
                     "h3": celda,
                     "lon": lon,

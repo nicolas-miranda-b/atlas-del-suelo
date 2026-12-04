@@ -22,7 +22,7 @@ D = [date(2026, 12, 1) + timedelta(days=i) for i in range(5)]
 HOY = D[4]
 
 DESCRIPCION = (
-    "DEPARTAMENTO EN PREVENTA, EDIFICIO NEBLINA AZUL\r\n"
+    "DEPARTAMENTO EN PREVENTA, EDIFICIO FICTICIO UNO\r\n"
     "Llamá al 70000123 o escribí a persona.inventada@ejemplo.invalid\r\n"
     "Más fotos en https://ejemplo.invalid/fotos\r\n\r\n"
     "ENTREGA JUNIO 2028. Edificio de 20 pisos."
@@ -92,7 +92,7 @@ def _escenario(tmp_path: Path) -> Escenario:
     escenario.corredor("alfa", etiqueta="ZonaA")
     base = [
         {"id": 1, "url": _url(1), "encabezado": "Departamento en venta"},
-        {"id": 2, "url": _url(2), "encabezado": "Preventa Edificio Lunaria"},  # título resuelto: va después
+        {"id": 2, "url": _url(2), "encabezado": "Preventa Edificio Ficticio Nueve"},  # título resuelto: va después
         {"id": 3, "url": _url(3), "operacion": "alquiler"},  # no es venta
         {"id": 4, "url": _url(4), "tipo": "terreno", "tipo_portal": "terreno"},  # no es candidato
         {"id": 5, "url": _url(5), "norte_m": 50_000.0, "zona": "Otra"},  # fuera de todo corredor
@@ -164,7 +164,7 @@ def test_se_guarda_solo_la_lista_blanca_y_la_descripcion_sin_contactos(
         "amenidades",
     }
     assert ficha["descripcion"].splitlines() == [
-        "DEPARTAMENTO EN PREVENTA, EDIFICIO NEBLINA AZUL",
+        "DEPARTAMENTO EN PREVENTA, EDIFICIO FICTICIO UNO",
         "Llamá al o escribí a",
         "Más fotos en",
         "ENTREGA JUNIO 2028. Edificio de 20 pisos.",
@@ -232,7 +232,7 @@ def test_cli_fichas_imprime_conteos_y_nunca_textos(
     texto = capsys.readouterr().out
     assert codigo == 0
     assert "guardadas: 4" in texto
-    assert "NEBLINA" not in texto.upper()
+    assert "FICTICIO UNO" not in texto.upper()
     assert cli.main([*argumentos, "--config", str(escenario.config), "--pausa", "1"]) == 2
     adentro = ["fichas", "--datos", str(escenario.datos), "--privado", str(escenario.datos / "x")]
     assert cli.main(adentro) == 2

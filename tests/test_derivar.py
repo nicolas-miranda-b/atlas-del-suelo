@@ -276,17 +276,17 @@ def test_la_descripcion_de_la_ficha_completa_lo_que_el_titulo_no_dice(tmp_path: 
         [
             {"id": 1, "encabezado": "Departamento de 1 dormitorio en venta"},
             {"id": 2, "encabezado": "Departamento en venta", "norte_m": 10.0},
-            {"id": 3, "encabezado": "PREVENTA EDIFICIO LUNARIA, 1 dormitorio", "norte_m": 500.0},
+            {"id": 3, "encabezado": "PREVENTA EDIFICIO FICTICIO OCHO, 1 dormitorio", "norte_m": 500.0},
             {"id": 4, "encabezado": "Departamento de 2 dormitorios", "norte_m": -500.0},
         ],
     )
-    descripcion = "Edificio Neblina Azul, en construcción.\nEntrega marzo 2028. Torre de 18 pisos."
+    descripcion = "Edificio Ficticio Uno, en construcción.\nEntrega marzo 2028. Torre de 18 pisos."
     fichas.escribir_dia(
         fichas.ruta_fichas(escenario.privado, D[0]),
         [
             fichas.Ficha(id_aviso="1", fecha=D[0], descripcion=descripcion),
             fichas.Ficha(id_aviso="2", fecha=D[0], descripcion=descripcion),
-            # El título dice preventa y Lunaria: manda sobre la descripción.
+            # El título dice preventa y su nombre: manda sobre la descripción.
             fichas.Ficha(id_aviso="3", fecha=D[0], descripcion=descripcion, pisos_edificio=12),
         ],
     )
@@ -294,17 +294,17 @@ def test_la_descripcion_de_la_ficha_completa_lo_que_el_titulo_no_dice(tmp_path: 
     anota = LectorQueAnota()
     resumen = _derivar(escenario, salida, lector_llm=anota)
     uno, tres = _aviso(salida, "1"), _aviso(salida, "3")
-    assert (uno["nombre_extraido"], uno["nombre_por"]) == ("Neblina Azul", "ficha")
+    assert (uno["nombre_extraido"], uno["nombre_por"]) == ("Ficticio Uno", "ficha")
     assert (uno["etapa"], uno["etapa_por"]) == ("en_obra", "ficha")
     assert (uno["entrega_anio"], uno["entrega_mes"], uno["entrega_por"]) == (2028, 3, "ficha")
     assert (uno["pisos"], uno["pisos_por"], uno["ficha_fecha"]) == (18, "ficha", D[0])
-    assert (tres["nombre_extraido"], tres["etapa"], tres["etapa_por"]) == ("LUNARIA", "preventa", "regla")
+    assert (tres["nombre_extraido"], tres["etapa"], tres["etapa_por"]) == ("FICTICIO OCHO", "preventa", "regla")
     assert (tres["entrega_por"], tres["pisos"]) == ("ficha", 12)  # el dato de la ficha manda sobre su texto
     assert resumen.con_ficha == 3
     # Solo el 4 (sin nombre en el título ni ficha) va al modelo, y sin descripción.
     assert anota.textos == ["Departamento de 2 dormitorios"]
 
-    proyecto = _consulta(salida, "select * from proyectos where nombre = 'Neblina Azul'")[0]
+    proyecto = _consulta(salida, "select * from proyectos where nombre = 'Ficticio Uno'")[0]
     assert (proyecto["etapa_fuente"], proyecto["entrega_fuente"], proyecto["pisos"], proyecto["pisos_fuente"]) == (
         "ficha",
         "ficha",

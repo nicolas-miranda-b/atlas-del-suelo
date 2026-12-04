@@ -22,10 +22,10 @@ D = [date(2026, 12, 1) + timedelta(days=i) for i in range(8)]
 SECRETO = "título secreto inventado"
 
 
-def _lunaria(i: int, **extra: Any) -> dict[str, Any]:
+def _ficticio_seis(i: int, **extra: Any) -> dict[str, Any]:
     return {
         "id": i,
-        "encabezado": f"Departamento en Edificio Lunaria, entrega junio 2028, {SECRETO}",
+        "encabezado": f"Departamento en Edificio Ficticio Seis, entrega junio 2028, {SECRETO}",
         "nombre_oficina": "Oficina Secreta Inventada",
         "norte_m": float(i),
         "precio": 70_000.0 + 1000 * i,
@@ -37,9 +37,9 @@ def _escenario(tmp_path: Path) -> Escenario:
     escenario = Escenario(tmp_path)
     escenario.corredor("alfa")
     escenario.tipo_cambio({D[0]: 12.03})
-    lunaria = [_lunaria(i) for i in range(1, 7)]
-    tauro = [{"id": i, "encabezado": "Preventa Torre Tauro", "norte_m": 400.0, "dormitorios": 2} for i in (10, 11)]
-    ocaso = [{"id": i, "encabezado": "Edificio Ocaso", "norte_m": -400.0} for i in (30, 31)]
+    seis = [_ficticio_seis(i) for i in range(1, 7)]
+    dos = [{"id": i, "encabezado": "Preventa Torre Ficticio Dos", "norte_m": 400.0, "dormitorios": 2} for i in (10, 11)]
+    cuatro = [{"id": i, "encabezado": "Edificio Ficticio Cuatro", "norte_m": -400.0} for i in (30, 31)]
     suelto = {
         "id": 20,
         "encabezado": f"Departamento en venta, llamar al 70012345, {SECRETO}",
@@ -47,15 +47,15 @@ def _escenario(tmp_path: Path) -> Escenario:
         "este_m": 600.0,
         "id_oficina": "9",
     }
-    escenario.dia(D[0], [*lunaria, *tauro, *ocaso, suelto])
+    escenario.dia(D[0], [*seis, *dos, *cuatro, suelto])
     for i, dia in enumerate(D[1:6], start=1):
-        hoy = [*lunaria, *tauro, suelto]
+        hoy = [*seis, *dos, suelto]
         if i >= 2:  # aviso 1 baja de precio en D[2]; el 2 tiene un error de tipeo en D[3] que se corrige en D[4]
             hoy[0] = {**hoy[0], "precio": 66_000.0}
         if i == 3:
             hoy[1] = {**hoy[1], "precio": 72_000_000.0}
-        if i >= 2:  # Velo aparece en D[2]
-            hoy += [{"id": 40 + k, "encabezado": "Edificio Velo", "este_m": -600.0} for k in range(2)]
+        if i >= 2:  # Ficticio Tres aparece en D[2]
+            hoy += [{"id": 40 + k, "encabezado": "Edificio Ficticio Tres", "este_m": -600.0} for k in range(2)]
         escenario.dia(dia, hoy)
     return escenario
 
@@ -91,22 +91,22 @@ def test_el_json_cumple_el_contrato(tmp_path: Path) -> None:
     assert anillo[0] == anillo[-1]
 
     proyectos = {p["nombre"]: p for p in datos["proyectos"]}
-    assert set(proyectos) == {"Lunaria", "Tauro", "Velo", "Ocaso"}
-    lunaria = proyectos["Lunaria"]
-    assert lunaria["entrega"] == {"anio": 2028, "mes": 6, "fuente": "titulo"}
-    assert (lunaria["unidades_anunciadas"], lunaria["unidades_disponibles"], lunaria["oficinas"]) == (6, 6, 1)
-    assert lunaria["usd_m2_mediana"] is not None
+    assert set(proyectos) == {"Ficticio Seis", "Ficticio Dos", "Ficticio Tres", "Ficticio Cuatro"}
+    seis = proyectos["Ficticio Seis"]
+    assert seis["entrega"] == {"anio": 2028, "mes": 6, "fuente": "titulo"}
+    assert (seis["unidades_anunciadas"], seis["unidades_disponibles"], seis["oficinas"]) == (6, 6, 1)
+    assert seis["usd_m2_mediana"] is not None
     # Con menos de 5 precios, la mediana no se muestra.
-    assert proyectos["Tauro"]["usd_m2_mediana"] is None
-    assert (proyectos["Tauro"]["etapa"], proyectos["Tauro"]["etapa_fuente"]) == ("preventa", "titulo")
+    assert proyectos["Ficticio Dos"]["usd_m2_mediana"] is None
+    assert (proyectos["Ficticio Dos"]["etapa"], proyectos["Ficticio Dos"]["etapa_fuente"]) == ("preventa", "titulo")
     # El id es el mismo de la base (estable mientras el grupo no cambie).
-    assert re.fullmatch(r"p-[0-9a-f]{10}", lunaria["id"])
+    assert re.fullmatch(r"p-[0-9a-f]{10}", seis["id"])
 
     unidades = datos["unidades"]
-    assert len(unidades) == 6 + 2 + 2 + 1  # los dos de Ocaso ya no están activos
+    assert len(unidades) == 6 + 2 + 2 + 1  # los dos de Ficticio Cuatro ya no están activos
     suelta = next(u for u in unidades if u["p"] is None)
     assert suelta["url"] == "https://c21.com.bo/propiedad/20_departamento-llamar-al"
-    assert {u["e"] for u in unidades if u["p"] == proyectos["Tauro"]["id"]} == {"preventa"}
+    assert {u["e"] for u in unidades if u["p"] == proyectos["Ficticio Dos"]["id"]} == {"preventa"}
     assert datos["calidad"]["unidades_sin_proyecto"] == 1
     assert datos["calidad"]["proyectos_con_entrega"] == 1
 
@@ -134,7 +134,7 @@ def test_cambios_de_los_ultimos_60_dias(tmp_path: Path) -> None:
     cambios = datos["cambios"]
     assert cambios == sorted(cambios, key=lambda c: c["fecha"], reverse=True)
     por_tipo = {(c["tipo"], c["fecha"]) for c in cambios}
-    # Velo es nuevo (lo de la primera corrida no cuenta como nuevo); Ocaso deja de verse a la 3.ª completa.
+    # Ficticio Tres es nuevo (lo del primer día no cuenta); Ficticio Cuatro deja de verse a la 3.ª completa.
     assert ("nuevo_proyecto", "2026-12-03") in por_tipo
     assert ("deja_de_verse", "2026-12-04") in por_tipo
     precios = [c for c in cambios if c["tipo"] == "cambio_precio"]
@@ -149,7 +149,7 @@ def test_entrega_reprogramada_contra_el_json_anterior(tmp_path: Path) -> None:
     primero = _exportar(tmp_path / "a")
     anterior = copy.deepcopy(primero)
     for proyecto in anterior["proyectos"]:
-        if proyecto["nombre"] == "Lunaria":
+        if proyecto["nombre"] == "Ficticio Seis":
             proyecto["entrega"] = {"anio": 2027, "mes": 12, "fuente": "titulo"}
     datos = _exportar(tmp_path / "b", anterior=anterior)
     reprogramadas = [c for c in datos["cambios"] if c["tipo"] == "entrega_reprogramada"]
@@ -219,10 +219,10 @@ def test_url_publica(url: str | None, esperada: str | None) -> None:
 @pytest.mark.parametrize(
     ("nombre", "esperado"),
     [
-        ("NEBLINA AZUL", "Neblina Azul"),
-        ("KW CUARZO", "KW Cuarzo"),
+        ("FICTICIO SIETE", "Ficticio Siete"),
+        ("KW FICTICIO", "KW Ficticio"),
         ("Brisa Tower", "Brisa Tower"),
-        ("ORBITA 2", "Orbita 2"),
+        ("FICTICIO 2", "Ficticio 2"),
     ],
 )
 def test_nombre_para_mostrar(nombre: str, esperado: str) -> None:
