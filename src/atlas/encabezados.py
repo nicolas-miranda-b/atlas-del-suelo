@@ -125,7 +125,7 @@ _GENERICAS = _PARADAS | _palabras(
     """
     casa casas terreno terrenos lote lotes local oficina penthouse duplex loft inmueble propiedad
     inversion oportunidad credito directo financiamiento m2 mts precio ocasion remate gran
-    vista panoramica balcon parqueo garaje baulera piscina estudio tipo modelo ochava flex monoflex
+    vista panoramica balcon parqueo garaje baulera piscina estudio tipo modelo ochava flex monoflex area areas social
     cerrado cerrada privado privada familiar seguro segura centrico amplio amplia
     equipetrol equipetro norte sur este oeste centro urubo anillo radial santa cruz bolivia paz cochabamba
     tarija sucre colegio universidad mercado plaza parque
@@ -308,19 +308,33 @@ def leer(encabezado: str | None, lugares: frozenset[str] = frozenset()) -> Lectu
     )
 
 
+def _capitalizado(nombre: str) -> bool:
+    """En un texto largo, un nombre propio va con mayúscula: «que combina diseño» no es un edificio."""
+    return all(p[0].isupper() or p[0].isdigit() or sin_acentos(p) in _CONECTORES for p in nombre.split())
+
+
+#: Palabras que pueden ir en minúscula dentro de un nombre propio («Santa Cruz la Vieja»).
+_CONECTORES = _ARTICULOS | _palabras("de del y")
+
+
 def leer_descripcion(descripcion: str | None, lugares: frozenset[str] = frozenset()) -> LecturaReglas:
     """Etapa, entrega, nombre y pisos de la descripción de una ficha (no dormitorios).
 
     La descripción suele hablar de varias unidades o del edificio entero: los dormitorios quedan para
-    el título y el portal. El nombre se busca línea por línea y solo con las formas fuertes.
+    el título y el portal. El nombre se busca línea por línea, solo con las formas fuertes y con
+    mayúscula inicial en cada palabra (salvo artículos y «de»).
     """
     if not descripcion:
         return LecturaReglas()
-    nombre = None
-    for linea in descripcion.splitlines():
-        nombre = leer_nombre(linea, lugares, tramos=False)
-        if nombre:
-            break
+    nombre = next(
+        (
+            candidato
+            for linea in descripcion.splitlines()
+            for candidato in _candidatos(linea, tramos=False)
+            if candidato and _capitalizado(candidato) and normalizar_nombre(candidato) not in lugares
+        ),
+        None,
+    )
     anio, mes = leer_entrega(descripcion)
     return LecturaReglas(
         etapa=leer_etapa(descripcion),

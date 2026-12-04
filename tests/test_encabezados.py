@@ -168,6 +168,23 @@ def test_la_descripcion_da_etapa_entrega_nombre_y_pisos() -> None:
     assert leer_descripcion(None) == leer_descripcion("")
 
 
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "El proyecto que combina diseño y confort",
+        "El edificio ofrecerá amenidades de primer nivel",
+        "Un condominio tranquila y seguro",
+        "Área living con balcón",
+    ],
+)
+def test_en_la_descripcion_el_nombre_va_con_mayuscula(texto: str) -> None:
+    assert leer_descripcion(texto).nombre is None
+
+
+def test_en_la_descripcion_un_nombre_con_articulo_sirve() -> None:
+    assert leer_descripcion("Ubicado en el Condominio Las Garzas Moras").nombre == "Las Garzas Moras"
+
+
 def test_en_la_descripcion_un_tramo_suelto_no_es_nombre() -> None:
     assert leer_descripcion("Hermoso departamento - Cocina Italiana - Vista Linda").nombre is None
     assert leer_nombre("Departamento - Neblina Azul") == "Neblina Azul"
