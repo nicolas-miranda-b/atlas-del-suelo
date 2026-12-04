@@ -41,8 +41,17 @@ y, para lo que las reglas no resuelven, con un modelo de lenguaje opcional que n
 Los corredores (Equipetrol, Zona Norte y Urubó como control) son polígonos borrador en
 [config/corredores.geojson](config/corredores.geojson).
 
-Todavía no se publican datos (etapa 4). Cómo se recorre el portal, cuándo una corrida cuenta como
-completa, cómo se normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
+**Etapa 4: fichas y datos para el sitio.** `atlas fichas` lee, con un tope diario, la ficha de los
+avisos nuevos o cambiados dentro de un corredor: la descripción (que queda en privado) completa la etapa,
+la entrega anunciada, el nombre del edificio y los pisos que el título no dice. `atlas exportar-web`
+arma el `atlas.json` que lee la página del sitio, solo con columnas públicas (contrato en
+[docs/atlas-web.schema.json](docs/atlas-web.schema.json); un ejemplo sintético en
+[outputs/web/atlas-ejemplo.json](outputs/web/atlas-ejemplo.json)). Un salto de precio absurdo (un error
+de tipeo) no cuenta como rebaja ni alza.
+
+Todavía no se publican datos. Qué se lee de cada portal, qué se publica y cómo pedir un retiro:
+[FUENTES.md](FUENTES.md). Cómo se recorre el portal, cuándo una corrida cuenta como completa, cómo se
+normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
 
 ```
 atlas humo                                    # dos pedidos: ¿el runner llega a C21 sin desafío?
@@ -50,8 +59,10 @@ atlas capturar --portal c21 --salida <dir>    # la captura del día
 atlas estado-hoy --portal c21 --salida <dir>  # completa | incompleta | falta (para la repesca)
 atlas normalizar --crudo <dir> --datos <dir> --privado <dir>  # lo pendiente; --desde reconstruye
 atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
+atlas fichas --datos <dir> --privado <dir>    # fichas de avisos nuevos o cambiados en un corredor (150 por día)
 atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: sin columnas privadas
 atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
+atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON público del sitio; --ejemplo: sintético
 ```
 
 ### Explorador local
@@ -72,7 +83,8 @@ segmento y rango de m²). Cifras con menos de 5 avisos, ocultas.
 |---|---|
 | Precio pedido y moneda, tipo de operación y de inmueble, m², dormitorios, baños, estacionamientos | Nombre, teléfono, correo, WhatsApp, foto o id del asesor |
 | Departamento, municipio, zona; calle y coordenada (solo en privado) | Fotos (solo se guarda cuántas tiene el aviso) |
-| Fechas de alta y de modificación, estado del aviso | Teléfonos o correos escritos dentro del título: se borran al leer |
+| Fechas de alta y de modificación, estado del aviso | Teléfonos o correos escritos dentro del título o la descripción: se borran al leer |
+| Descripción de la ficha, año de construcción, pisos y amenidades (la descripción, solo en privado) | Lo del asesor y la oficina que trae la ficha |
 | Oficina que publica (persona jurídica) y enlace a la ficha original | Cualquier campo nuevo que el portal agregue: se descarta y se cuenta |
 | Las marcas del portal de precio o calle ocultos, para respetarlas al publicar | |
 
@@ -93,8 +105,8 @@ No se evade ningún bloqueo: un desafío anti-bot o un 403 detiene la corrida.
 
 ## Fuentes y retiro
 
-Si sos parte de un portal o publicaste un aviso y querés que no se use, escribí a
-<!-- contacto --> y se retira.
+Qué se lee de cada portal y con qué base, qué se publica y qué nunca, y cómo pedir el retiro de un aviso
+o de una fuente: [FUENTES.md](FUENTES.md).
 
 ## Licencia
 

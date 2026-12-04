@@ -1,0 +1,808 @@
+"""``atlas.json`` para la página del sitio (contrato versión 1), desde una base de ``atlas derivar``.
+
+Todo lo que sale de aquí es **público**: solo hechos de los avisos. Nunca títulos, calles,
+coordenadas exactas, nombres de oficinas ni datos personales. La ubicación de un proyecto es el
+centro de su celda H3 de resolución 9 (4 decimales), las cifras agregadas con n < 5 son nulas y el
+JSON se valida contra :class:`AtlasWeb` (el mismo esquema que ``docs/atlas-web.schema.json``) antes de
+escribirse.
+
+Contenido (ver ``docs/metodo.md`` §20):
+
+* ``corredores``: los polígonos de ``config/corredores.geojson`` (anillo exterior, [lon, lat]);
+* ``proyectos``: los proyectos de un corredor, con etapa, entrega anunciada y su fuente;
+* ``unidades``: los departamentos en venta activos dentro de un corredor (para los comparables);
+* ``oferta_corredor``: n, USD/m² (p10, mediana, p90) y mezcla por dormitorios y etapa, por mes;
+* ``cambios``: proyecto nuevo, cambio de precio, entrega reprogramada y proyecto que deja de verse,
+  de los últimos 60 días (como mucho 200);
+* ``calidad``: cuánto falta (sin proyecto, sin dormitorios, sin etapa...).
+
+:func:`ejemplo` arma un ``atlas.json`` **sintético** (``"ejemplo": true``) con proyectos, nombres y
+precios inventados, para que el sitio tenga con qué trabajar mientras no se publica.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
+from pathlib import Path
+from statistics import median, quantiles
+from typing import Any, Literal
+
+import h3
+from pydantic import BaseModel, ConfigDict, Field
+
+from atlas import almacen, corredores
+
+VERSION = 1
+N_MINIMO = 5
+DIAS_CAMBIOS = 60
+MAX_CAMBIOS = 200
+FUENTE = "Century 21 Bolivia (c21.com.bo), listado público"
+AVISO = (
+    "Precio pedido, no de cierre. Fuente: Century 21 Bolivia (c21.com.bo), listado público. "
+    "Unidades anunciadas no es inventario: cuenta avisos, y la salida de un aviso no se cuenta como venta. "
+    "Cifras con menos de 5 avisos, ocultas."
+)
+
+Etapa = Literal["preventa", "en_obra", "a_estrenar", "usado"]
+FuenteDato = Literal["titulo", "ficha", "registro", "modelo"]
+TipoCambio = Literal["nuevo_proyecto", "cambio_precio", "entrega_reprogramada", "deja_de_verse"]
+Fecha = str
+_FECHA = r"^\d{4}-\d{2}-\d{2}$"
+_MES = r"^\d{4}-\d{2}$"
+
+#: Cómo se llama en el contrato la fuente que la base llama distinto.
+FUENTES = {"encabezado": "titulo", "ficha": "ficha", "registro": "registro", "modelo": "modelo"}
+#: Categorías de dormitorios de la base → claves de la mezcla.
+MEZCLA = {"mono": "0", "1": "1", "2": "2", "3": "3", "4+": "4", "sin_dato": "sd"}
+ETAPAS: tuple[Etapa, ...] = ("preventa", "en_obra", "a_estrenar", "usado")
+_ORDEN_CAMBIOS = {"nuevo_proyecto": 0, "entrega_reprogramada": 1, "deja_de_verse": 2, "cambio_precio": 3}
+
+
+# ---- Esquema (contrato) ---------------------------------------------------------------- #
+
+
+class _Modelo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class TipoCambioWeb(_Modelo):
+    valor: float = Field(gt=0)
+    fecha: Fecha = Field(pattern=_FECHA)
+    fuente: str
+
+
+class CorredorWeb(_Modelo):
+    id: str = Field(pattern=r"^[a-z0-9-]+$")
+    nombre: str
+    estado: Literal["borrador", "revisado"]
+    anillo: list[tuple[float, float]] = Field(min_length=4, description="[lon, lat], 4 decimales, cerrado")
+
+
+class EntregaWeb(_Modelo):
+    anio: int = Field(ge=2000, le=2045)
+    mes: int | None = Field(ge=1, le=12)
+    fuente: FuenteDato
+
+
+class ProyectoWeb(_Modelo):
+    id: str = Field(pattern=r"^[pr]-[a-z0-9-]+$")
+    nombre: str | None
+    corredor: str | None
+    h3: str | None = Field(description="celda H3 de resolución 9")
+    lon: float | None = Field(description="centro de la celda H3, 4 decimales")
+    lat: float | None
+    etapa: Etapa | None
+    etapa_fuente: FuenteDato | None
+    entrega: EntregaWeb | None
+    unidades_anunciadas: int = Field(ge=0)
+    unidades_disponibles: int = Field(ge=0)
+    oficinas: int = Field(ge=0)
+    primera_vez: Fecha = Field(pattern=_FECHA)
+    ultima_vez: Fecha = Field(pattern=_FECHA)
+    usd_m2_mediana: int | None = Field(description="null si n < 5")
+    revision: bool
+
+
+class UnidadWeb(_Modelo):
+    p: str | None = Field(description="id de proyecto o null (sin asignar)")
+    c: str
+    d: int | None = Field(ge=0, le=10, description="dormitorios; 0 = monoambiente")
+    m2: float | None
+    usd: int | None
+    um2: int | None = Field(description="USD/m²; null si no es plausible")
+    e: Etapa | None
+    fa: Fecha | None = Field(pattern=_FECHA)
+    url: str | None
+
+
+class OfertaWeb(_Modelo):
+    c: str
+    mes: str = Field(pattern=_MES)
+    n: int = Field(ge=0)
+    um2_p50: int | None
+    um2_p10: int | None
+    um2_p90: int | None
+    mezcla: dict[Literal["0", "1", "2", "3", "4", "sd"], float] | None
+    etapa: dict[Literal["preventa", "en_obra", "a_estrenar", "usado", "sd"], float] | None
+
+
+class CambioWeb(_Modelo):
+    fecha: Fecha = Field(pattern=_FECHA)
+    tipo: TipoCambio
+    p: str | None
+    c: str | None
+    detalle: str
+
+
+class CalidadWeb(_Modelo):
+    unidades_sin_proyecto: int = Field(ge=0)
+    unidades_sin_dormitorios: int = Field(ge=0)
+    unidades_sin_etapa: int = Field(ge=0)
+    proyectos_con_entrega: int = Field(ge=0)
+    coordenadas_sospechosas_excluidas: int = Field(ge=0)
+    # Agregadas después de la versión 1 del contrato (los cambios solo agregan claves).
+    unidades_con_ficha: int = Field(ge=0)
+    saltos_absurdos_excluidos: int = Field(ge=0)
+
+
+class AtlasWeb(_Modelo):
+    """``atlas.json``, versión 1. Los cambios futuros solo agregan claves."""
+
+    model_config = ConfigDict(extra="forbid", title="atlas.json (Atlas del Suelo, contrato versión 1)")
+
+    version: Literal[1]
+    ejemplo: bool
+    aviso: str
+    fecha_datos: Fecha = Field(pattern=_FECHA)
+    primera_fecha: Fecha = Field(pattern=_FECHA)
+    tc: TipoCambioWeb | None
+    corredores: list[CorredorWeb]
+    proyectos: list[ProyectoWeb]
+    unidades: list[UnidadWeb]
+    oferta_corredor: list[OfertaWeb]
+    cambios: list[CambioWeb] = Field(max_length=MAX_CAMBIOS)
+    calidad: CalidadWeb
+
+
+def esquema_json() -> dict[str, Any]:
+    """El JSON Schema del contrato (lo que va en ``docs/atlas-web.schema.json``)."""
+    esquema = AtlasWeb.model_json_schema()
+    esquema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    return esquema
+
+
+def texto_esquema() -> str:
+    return json.dumps(esquema_json(), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+# ---- Utilidades -------------------------------------------------------------------------- #
+
+
+def _entero(valor: float | None) -> int | None:
+    return None if valor is None else round(valor)
+
+
+def _fecha(valor: date | None) -> str | None:
+    return valor.isoformat() if valor else None
+
+
+def centro_h3(celda: str | None) -> tuple[float | None, float | None]:
+    """``(lon, lat)`` del centro de la celda, a 4 decimales."""
+    if not celda:
+        return None, None
+    lat, lon = h3.cell_to_latlng(celda)
+    return round(lon, 4), round(lat, 4)
+
+
+_URL_C21 = re.compile(r"^(https://[^/?#]+/propiedad/\d+)(?:_([^?#]*))?")
+
+
+def url_publica(url: str | None) -> str | None:
+    """El enlace a la ficha original, sin secuencias de 7 o más dígitos en el slug (un teléfono en el título)."""
+    if not url:
+        return None
+    encontrada = _URL_C21.match(url)
+    if not encontrada:
+        return re.sub(r"\d{7,}", "", url)
+    slug = re.sub(r"-{2,}", "-", re.sub(r"\d{7,}", "", encontrada.group(2) or "")).strip("-")
+    return encontrada.group(1) + (f"_{slug}" if slug else "")
+
+
+def nombre_para_mostrar(nombre: str | None) -> str | None:
+    """«FICTICIO» → «Ficticio»; una sigla sin vocales («KW») y lo que ya tiene mayúsculas y minúsculas, igual."""
+    if not nombre:
+        return None
+    nombre = " ".join(nombre.split())
+    if not (nombre.isupper() or nombre.islower()):
+        return nombre
+    palabras = []
+    for palabra in nombre.split():
+        sigla = not re.search(r"[aeiouáéíóú]", palabra, re.IGNORECASE) or re.fullmatch(r"[ivxlc]+", palabra, re.I)
+        palabras.append(palabra.upper() if sigla or any(c.isdigit() for c in palabra) else palabra.capitalize())
+    return " ".join(palabras)
+
+
+def _numero(valor: float, decimales: int = 0) -> str:
+    """Número con punto de miles y coma decimal («120.000», «5,0»)."""
+    texto = f"{valor:,.{decimales}f}"
+    return texto.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def _anillo(corredor: corredores.Corredor) -> list[tuple[float, float]]:
+    """El anillo exterior más grande, en [lon, lat] con 4 decimales y cerrado."""
+
+    def area(anillo: Sequence[tuple[float, float]]) -> float:
+        return abs(sum(a[1] * b[0] - b[1] * a[0] for a, b in zip(anillo, [*anillo[1:], anillo[0]], strict=True)))
+
+    exterior = max((p[0] for p in corredor.poligonos), key=area)
+    puntos = [(round(lon, 4), round(lat, 4)) for lat, lon in exterior]
+    if puntos[0] != puntos[-1]:
+        puntos.append(puntos[0])
+    return puntos
+
+
+def corredores_web(lista: Sequence[corredores.Corredor]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": c.id,
+            "nombre": c.nombre,
+            "estado": c.estado if c.estado in ("borrador", "revisado") else "borrador",
+            "anillo": _anillo(c),
+        }
+        for c in lista
+        if c.poligonos
+    ]
+
+
+def validar(datos: Mapping[str, Any]) -> dict[str, Any]:
+    """Valida contra el contrato y devuelve el JSON tal como se escribe."""
+    return AtlasWeb.model_validate(datos).model_dump(mode="json")
+
+
+def escribir(salida: Path, datos: Mapping[str, Any]) -> int:
+    """Valida y escribe el JSON compacto (atómico). Devuelve los bytes escritos."""
+    texto = json.dumps(validar(datos), ensure_ascii=False, separators=(",", ":"))
+    contenido = texto.encode("utf-8")
+    almacen.escribir_atomico(salida, contenido)
+    return len(contenido)
+
+
+# ---- Exportación desde la base -------------------------------------------------------------- #
+
+
+def _filas(con: Any, sql: str, parametros: Sequence[Any] = ()) -> list[dict[str, Any]]:
+    cursor = con.execute(sql, list(parametros))
+    nombres = [d[0] for d in cursor.description or []]
+    return [dict(zip(nombres, fila, strict=True)) for fila in cursor.fetchall()]
+
+
+def _columnas(con: Any, tabla: str) -> set[str]:
+    return {fila[0] for fila in con.execute(f"describe {tabla}").fetchall()}
+
+
+def _proyecto(fila: Mapping[str, Any]) -> dict[str, Any]:
+    lon, lat = centro_h3(fila["h3_9"])
+    entrega = None
+    if fila["entrega_anio"]:
+        entrega = {
+            "anio": fila["entrega_anio"],
+            "mes": fila["entrega_mes"],
+            "fuente": FUENTES.get(fila["entrega_fuente"] or "", "modelo"),
+        }
+    return {
+        "id": fila["id_proyecto"],
+        "nombre": nombre_para_mostrar(fila["nombre"]),
+        "corredor": fila["corredor"],
+        "h3": fila["h3_9"],
+        "lon": lon,
+        "lat": lat,
+        "etapa": fila["etapa"],
+        "etapa_fuente": FUENTES.get(fila["etapa_fuente"] or "") if fila["etapa"] else None,
+        "entrega": entrega,
+        "unidades_anunciadas": fila["unidades_anunciadas"],
+        "unidades_disponibles": fila["unidades_disponibles"],
+        "oficinas": fila["n_oficinas"],
+        "primera_vez": _fecha(fila["primera_vez"]),
+        "ultima_vez": _fecha(fila["ultima_vez"]),
+        "usd_m2_mediana": _entero(fila["usd_m2_mediana"]) if (fila["n_precios"] or 0) >= N_MINIMO else None,
+        "revision": bool(fila["nombre_repetido_lejos"]),
+    }
+
+
+def _oferta(filas: Iterable[Mapping[str, Any]], ids: set[str]) -> list[dict[str, Any]]:
+    por_mes: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    for fila in filas:
+        if fila["corredor"] in ids:
+            por_mes[(fila["corredor"], fila["mes"])].append(fila)
+    salida = []
+    for (corredor, mes), grupo in sorted(por_mes.items()):
+        total = next(f for f in grupo if f["dormitorios"] == "todos" and f["etapa"] == "todas")
+        n = total["n_avisos"]
+        visible = n >= N_MINIMO
+        mezcla = dict.fromkeys(("0", "1", "2", "3", "4", "sd"), 0.0)
+        etapas = dict.fromkeys((*ETAPAS, "sd"), 0.0)
+        for fila in grupo:
+            if fila["etapa"] == "todas" and fila["dormitorios"] != "todos":
+                mezcla[MEZCLA[fila["dormitorios"]]] = round(fila["participacion"], 2)
+            elif fila["dormitorios"] == "todos" and fila["etapa"] != "todas":
+                etapas["sd" if fila["etapa"] == "sin_dato" else fila["etapa"]] = round(fila["participacion"], 2)
+        salida.append(
+            {
+                "c": corredor,
+                "mes": mes,
+                "n": n,
+                "um2_p50": _entero(total["usd_m2_mediana"]) if visible else None,
+                "um2_p10": _entero(total["usd_m2_p10"]) if visible else None,
+                "um2_p90": _entero(total["usd_m2_p90"]) if visible else None,
+                "mezcla": mezcla if visible else None,
+                "etapa": etapas if visible else None,
+            }
+        )
+    return salida
+
+
+def _cambios(
+    con: Any,
+    proyectos: Sequence[Mapping[str, Any]],
+    fecha_datos: date,
+    primera_fecha: date,
+    anterior: Mapping[str, Any] | None,
+) -> list[dict[str, Any]]:
+    desde = fecha_datos - timedelta(days=DIAS_CAMBIOS)
+    cambios: list[dict[str, Any]] = []
+    ids = {p["id"]: p for p in proyectos}
+
+    for proyecto in proyectos:
+        primera = date.fromisoformat(proyecto["primera_vez"])
+        if primera > primera_fecha and primera >= desde:
+            detalle = f"{proyecto['unidades_anunciadas']} unidades anunciadas"
+            if proyecto["etapa"]:
+                detalle += f", {proyecto['etapa'].replace('_', ' ')}"
+            cambios.append(
+                {
+                    "fecha": proyecto["primera_vez"],
+                    "tipo": "nuevo_proyecto",
+                    "p": proyecto["id"],
+                    "c": proyecto["corredor"],
+                }
+                | {"detalle": detalle}
+            )
+
+    columnas_historial = _columnas(con, "historial_precios")
+    plausible = "coalesce(h.precio_plausible, true)" if "precio_plausible" in columnas_historial else "true"
+    for fila in _filas(
+        con,
+        f"""
+        select h.fecha, h.evento, h.precio, h.precio_anterior, h.moneda, h.variacion_pct,
+               a.id_proyecto, a.corredor, a.categoria_dormitorios
+        from historial_precios h
+        join avisos_actuales a on a.portal = h.portal and a.id_aviso = h.id_aviso
+        where h.evento in ('baja', 'sube') and {plausible}
+          and a.operacion = 'venta' and a.tipo = 'departamento' and a.corredor is not null
+          and h.fecha >= ? and h.fecha <= ?
+        order by h.fecha desc, a.id_aviso
+        """,
+        [desde, fecha_datos],
+    ):
+        tipologia = {
+            None: "",
+            "mono": "monoambiente",
+            "1": "de 1 dormitorio",
+            "4+": "de 4 o más dormitorios",
+        }.get(fila["categoria_dormitorios"], f"de {fila['categoria_dormitorios']} dormitorios")
+        moneda = "Bs" if fila["moneda"] == "BOB" else "USD"
+        verbo = "Rebaja" if fila["evento"] == "baja" else "Alza"
+        detalle = (
+            f"{verbo} de {_numero(abs(fila['variacion_pct'] or 0), 1)} % en un departamento {tipologia}".rstrip()
+            + f" ({moneda} {_numero(fila['precio_anterior'])} → {_numero(fila['precio'])})"
+        )
+        cambios.append(
+            {
+                "fecha": _fecha(fila["fecha"]),
+                "tipo": "cambio_precio",
+                "p": fila["id_proyecto"] if fila["id_proyecto"] in ids else None,
+                "c": fila["corredor"],
+                "detalle": detalle,
+            }
+        )
+
+    for fila in _filas(
+        con,
+        """
+        select u.id_proyecto, max(a.fecha_retiro) as fecha, count(*) as n
+        from unidades_proyecto u join avisos_actuales a on a.portal = u.portal and a.id_aviso = u.id_aviso
+        group by 1 having bool_and(a.estado = 'retirado')
+        """,
+    ):
+        sin_avisos = ids.get(fila["id_proyecto"])
+        if sin_avisos and fila["fecha"] and desde <= fila["fecha"] <= fecha_datos:
+            cambios.append(
+                {
+                    "fecha": _fecha(fila["fecha"]),
+                    "tipo": "deja_de_verse",
+                    "p": fila["id_proyecto"],
+                    "c": sin_avisos["corredor"],
+                    "detalle": f"Sus {fila['n']} avisos se retiraron (3 corridas completas sin verlos); "
+                    "no es una venta",
+                }
+            )
+
+    if anterior and not anterior.get("ejemplo"):
+        previos = {p["id"]: p for p in anterior.get("proyectos", [])}
+        for proyecto in proyectos:
+            antes, ahora = (previos.get(proyecto["id"]) or {}).get("entrega"), proyecto["entrega"]
+            if antes and ahora and (antes["anio"], antes["mes"]) != (ahora["anio"], ahora["mes"]):
+                cambios.append(
+                    {
+                        "fecha": fecha_datos.isoformat(),
+                        "tipo": "entrega_reprogramada",
+                        "p": proyecto["id"],
+                        "c": proyecto["corredor"],
+                        "detalle": f"Entrega anunciada de {_mes_anio(antes)} a {_mes_anio(ahora)} ({ahora['fuente']})",
+                    }
+                )
+        for cambio in anterior.get("cambios", []):
+            if (
+                cambio.get("tipo") == "entrega_reprogramada"
+                and desde.isoformat() <= cambio["fecha"] < fecha_datos.isoformat()
+            ):
+                cambios.append(dict(cambio))
+
+    unicos = {(c["fecha"], c["tipo"], c["p"], c["c"], c["detalle"]): c for c in cambios}
+    ordenados = sorted(unicos.values(), key=lambda c: (c["fecha"], -_ORDEN_CAMBIOS[c["tipo"]]), reverse=True)
+    return ordenados[:MAX_CAMBIOS]
+
+
+def _mes_anio(entrega: Mapping[str, Any]) -> str:
+    return f"{entrega['mes']}/{entrega['anio']}" if entrega.get("mes") else str(entrega["anio"])
+
+
+def exportar(
+    base: Path, lista_corredores: Sequence[corredores.Corredor], *, anterior: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Arma el ``atlas.json`` (ya validado) desde una base de ``atlas derivar`` (local o pública)."""
+    import duckdb
+
+    ids_corredores = {c.id for c in lista_corredores}
+    with duckdb.connect(str(base), read_only=True) as con:
+        meta = {f["clave"]: f["valor"] for f in _filas(con, "select clave, valor from meta")}
+        fecha_datos = date.fromisoformat(meta.get("ultima_corrida_completa") or meta["fecha_datos"])
+        primera = con.execute("select min(primera_vez) from avisos_actuales").fetchone()
+        primera_fecha: date = primera[0] if primera and primera[0] else fecha_datos
+        tc = None
+        if meta.get("tipo_cambio_bob_por_usd"):
+            tc = {
+                "valor": round(float(meta["tipo_cambio_bob_por_usd"]), 4),
+                "fecha": meta["tipo_cambio_fecha"],
+                "fuente": "BCB, tipo de cambio oficial",
+            }
+
+        proyectos = [
+            _proyecto(f)
+            for f in _filas(con, "select * from proyectos where corredor is not null order by corredor, id_proyecto")
+            if f["corredor"] in ids_corredores
+        ]
+        etapa_proyecto = {p["id"]: p["etapa"] for p in proyectos}
+
+        columnas = _columnas(con, "avisos_actuales")
+        con_ficha = "ficha_fecha is not null" if "ficha_fecha" in columnas else "false"
+        salto = "bandera_salto_absurdo" if "bandera_salto_absurdo" in columnas else "false"
+        avisos = _filas(
+            con,
+            f"""
+            select id_aviso, id_proyecto, corredor, dormitorios, m2_construidos, precio_usd, usd_m2, apto_agregados,
+                   etapa, fecha_alta_portal, url, motivo_sin_asignar,
+                   {con_ficha} as con_ficha, {salto} as salto
+            from avisos_actuales
+            where operacion = 'venta' and tipo = 'departamento' and corredor is not null and estado = 'activo'
+            order by corredor, id_proyecto nulls last, length(id_aviso), id_aviso
+            """,
+        )
+        avisos = [a for a in avisos if a["corredor"] in ids_corredores]
+        unidades = []
+        for a in avisos:
+            proyecto = a["id_proyecto"] if a["id_proyecto"] in etapa_proyecto else None
+            unidades.append(
+                {
+                    "p": proyecto,
+                    "c": a["corredor"],
+                    "d": a["dormitorios"],
+                    "m2": round(a["m2_construidos"], 1) if a["m2_construidos"] else None,
+                    "usd": _entero(a["precio_usd"]),
+                    "um2": _entero(a["usd_m2"]) if a["apto_agregados"] else None,
+                    "e": a["etapa"] or (etapa_proyecto.get(proyecto) if proyecto else None),
+                    "fa": _fecha(a["fecha_alta_portal"]),
+                    "url": url_publica(a["url"]),
+                }
+            )
+
+        oferta = _oferta(
+            _filas(
+                con,
+                "select * from oferta_corredor_mes where operacion = 'venta' and tipo = 'departamento' "
+                "order by corredor, mes",
+            ),
+            ids_corredores,
+        )
+        cambios = _cambios(con, proyectos, fecha_datos, primera_fecha, anterior)
+
+    calidad = {
+        "unidades_sin_proyecto": sum(1 for u in unidades if u["p"] is None),
+        "unidades_sin_dormitorios": sum(1 for u in unidades if u["d"] is None),
+        "unidades_sin_etapa": sum(1 for u in unidades if u["e"] is None),
+        "proyectos_con_entrega": sum(1 for p in proyectos if p["entrega"]),
+        "coordenadas_sospechosas_excluidas": sum(
+            1 for a in avisos if a["motivo_sin_asignar"] == "coordenada_sospechosa"
+        ),
+        "unidades_con_ficha": sum(1 for a in avisos if a["con_ficha"]),
+        "saltos_absurdos_excluidos": sum(1 for a in avisos if a["salto"] and not a["apto_agregados"]),
+    }
+    return validar(
+        {
+            "version": VERSION,
+            "ejemplo": False,
+            "aviso": AVISO,
+            "fecha_datos": fecha_datos.isoformat(),
+            "primera_fecha": primera_fecha.isoformat(),
+            "tc": tc,
+            "corredores": corredores_web([c for c in lista_corredores if c.id in ids_corredores]),
+            "proyectos": proyectos,
+            "unidades": unidades,
+            "oferta_corredor": oferta,
+            "cambios": cambios,
+            "calidad": calidad,
+        }
+    )
+
+
+def resumen(datos: Mapping[str, Any], bytes_escritos: int) -> str:
+    """Conteos del JSON (lo único que se imprime)."""
+    por_corredor = Counter(u["c"] for u in datos["unidades"])
+    calidad = datos["calidad"]
+    return (
+        f"### atlas.json ({'ejemplo' if datos['ejemplo'] else 'real'})\n\n"
+        f"- Datos al {datos['fecha_datos']} (desde {datos['primera_fecha']}); {bytes_escritos / 1024:.0f} KB\n"
+        f"- Corredores: {len(datos['corredores'])}; proyectos: {len(datos['proyectos'])} "
+        f"({calidad['proyectos_con_entrega']} con entrega anunciada)\n"
+        f"- Unidades: {len(datos['unidades'])} ("
+        + ", ".join(f"{k}: {v}" for k, v in sorted(por_corredor.items()))
+        + f"); sin proyecto: {calidad['unidades_sin_proyecto']}, sin etapa: {calidad['unidades_sin_etapa']}, "
+        f"con ficha: {calidad['unidades_con_ficha']}\n"
+        f"- Filas de oferta: {len(datos['oferta_corredor'])}; cambios: {len(datos['cambios'])}\n"
+    )
+
+
+# ---- Ejemplo sintético -------------------------------------------------------------------- #
+
+_PREFIJOS = ("Edificio", "Condominio", "Torre")
+#: USD/m² base de cada corredor en el ejemplo (inventado, del orden de lo publicado).
+_BASE_EJEMPLO = {"equipetrol": 1650.0, "zona-norte": 1250.0, "urubo": 1150.0}
+_M2_EJEMPLO = {0: (30, 45), 1: (45, 72), 2: (70, 115), 3: (110, 175), 4: (160, 260)}
+
+
+def _nombre_ejemplo(rng: random.Random, id_corredor: str, numero: int) -> str:
+    """Un nombre inequívocamente ficticio: «Edificio de ejemplo E-01» (letra del corredor y número)."""
+    return f"{rng.choice(_PREFIJOS)} de ejemplo {id_corredor[:1].upper()}-{numero:02d}"
+
+
+def _celda_dentro(rng: random.Random, corredor: corredores.Corredor) -> str:
+    exterior = corredor.poligonos[0][0]
+    lats, lons = [p[0] for p in exterior], [p[1] for p in exterior]
+    for _ in range(1000):
+        lat, lon = rng.uniform(min(lats), max(lats)), rng.uniform(min(lons), max(lons))
+        if corredor.contiene(lat, lon):
+            celda: str = h3.latlng_to_cell(lat, lon, 9)
+            return celda
+    raise ValueError(f"no se encontró un punto dentro de {corredor.id}")
+
+
+def ejemplo(lista_corredores: Sequence[corredores.Corredor], *, semilla: int = 2026) -> dict[str, Any]:
+    """Un ``atlas.json`` sintético y determinista: proyectos, nombres y precios inventados."""
+    rng = random.Random(semilla)
+    fecha_datos, primera_fecha = date(2026, 12, 4), date(2026, 10, 1)
+    proyectos: list[dict[str, Any]] = []
+    unidades: list[dict[str, Any]] = []
+    cambios: list[dict[str, Any]] = []
+    meses = ("2026-10", "2026-11", "2026-12")
+    oferta: list[dict[str, Any]] = []
+    lista = [c for c in lista_corredores if c.poligonos]
+    for corredor in lista:
+        base = _BASE_EJEMPLO.get(corredor.id, 1200.0)
+        cantidad = {"equipetrol": 26, "zona-norte": 34}.get(corredor.id, 12)
+        for i in range(cantidad):
+            celda = _celda_dentro(rng, corredor)
+            lon, lat = centro_h3(celda)
+            etapa: str | None = rng.choices([*ETAPAS, None], weights=(3, 2, 3, 1, 3))[0]
+            entrega = None
+            if etapa in ("preventa", "en_obra") and rng.random() < 0.6:
+                entrega = {
+                    "anio": rng.choice((2027, 2027, 2028, 2028, 2029)),
+                    "mes": rng.choice((None, *range(1, 13))),
+                    "fuente": rng.choice(("titulo", "ficha", "ficha", "registro")),
+                }
+            nivel = base * rng.uniform(0.8, 1.25) * {"preventa": 0.92, "usado": 0.85}.get(etapa or "", 1.0)
+            primera = primera_fecha + timedelta(days=rng.choice((0, 0, 0, rng.randrange(0, 64))))
+            id_proyecto = f"p-ej{corredor.id[:3]}{i:03d}"
+            n_unidades = rng.randint(1, 18)
+            disponibles = 0
+            precios = []
+            for _ in range(n_unidades):
+                d = rng.choices((0, 1, 2, 3, 4, None), weights=(3, 5, 4, 2, 0.5, 0.7))[0]
+                m2 = round(rng.uniform(*_M2_EJEMPLO[d if d is not None else 1]), 1)
+                um2 = round(nivel * rng.uniform(0.9, 1.1))
+                activa = rng.random() < 0.85
+                disponibles += activa
+                precios.append(um2)
+                if activa:
+                    unidades.append(
+                        {
+                            "p": id_proyecto,
+                            "c": corredor.id,
+                            "d": d,
+                            "m2": m2,
+                            "usd": round(m2 * um2 / 500) * 500,
+                            "um2": um2,
+                            "e": etapa,
+                            "fa": (primera - timedelta(days=rng.randrange(0, 400))).isoformat(),
+                            "url": None,
+                        }
+                    )
+            proyectos.append(
+                {
+                    "id": id_proyecto,
+                    "nombre": _nombre_ejemplo(rng, corredor.id, i + 1),
+                    "corredor": corredor.id,
+                    "h3": celda,
+                    "lon": lon,
+                    "lat": lat,
+                    "etapa": etapa,
+                    "etapa_fuente": rng.choice(("titulo", "ficha", "registro")) if etapa else None,
+                    "entrega": entrega,
+                    "unidades_anunciadas": n_unidades,
+                    "unidades_disponibles": disponibles,
+                    "oficinas": rng.randint(1, 3),
+                    "primera_vez": primera.isoformat(),
+                    "ultima_vez": fecha_datos.isoformat()
+                    if disponibles
+                    else (fecha_datos - timedelta(days=9)).isoformat(),
+                    "usd_m2_mediana": round(median(precios)) if len(precios) >= N_MINIMO else None,
+                    "revision": rng.random() < 0.05,
+                }
+            )
+            if primera > primera_fecha:
+                cambios.append(
+                    {
+                        "fecha": primera.isoformat(),
+                        "tipo": "nuevo_proyecto",
+                        "p": id_proyecto,
+                        "c": corredor.id,
+                        "detalle": f"{n_unidades} unidades anunciadas"
+                        + (f", {etapa.replace('_', ' ')}" if etapa else ""),
+                    }
+                )
+        # Unidades sin proyecto (sin nombre en el aviso).
+        for _ in range(cantidad * 3):
+            d = rng.choices((0, 1, 2, 3, None), weights=(3, 5, 4, 2, 1))[0]
+            m2 = round(rng.uniform(*_M2_EJEMPLO[d if d is not None else 1]), 1)
+            um2 = round(base * rng.uniform(0.7, 1.3))
+            unidades.append(
+                {
+                    "p": None,
+                    "c": corredor.id,
+                    "d": d,
+                    "m2": m2,
+                    "usd": round(m2 * um2 / 500) * 500,
+                    "um2": um2 if rng.random() > 0.03 else None,
+                    "e": rng.choices([*ETAPAS, None], weights=(1, 1, 2, 1, 6))[0],
+                    "fa": (fecha_datos - timedelta(days=rng.randrange(0, 500))).isoformat(),
+                    "url": None,
+                }
+            )
+        propias = [u for u in unidades if u["c"] == corredor.id]
+        for k, mes in enumerate(meses):
+            factor = 1 - 0.01 * (len(meses) - 1 - k)
+            valores = sorted(u["um2"] * factor for u in propias if u["um2"])
+            deciles = quantiles(valores, n=10)
+            n = len(propias) - 4 * (len(meses) - 1 - k)
+            mezcla = Counter(MEZCLA[_categoria(u["d"])] for u in propias)
+            etapas = Counter(u["e"] or "sd" for u in propias)
+            oferta.append(
+                {
+                    "c": corredor.id,
+                    "mes": mes,
+                    "n": n,
+                    "um2_p50": round(median(valores)),
+                    "um2_p10": round(deciles[0]),
+                    "um2_p90": round(deciles[-1]),
+                    "mezcla": {k2: round(mezcla[k2] / len(propias), 2) for k2 in ("0", "1", "2", "3", "4", "sd")},
+                    "etapa": {k2: round(etapas[k2] / len(propias), 2) for k2 in (*ETAPAS, "sd")},
+                }
+            )
+        for _ in range(8):
+            proyecto = rng.choice([p for p in proyectos if p["corredor"] == corredor.id])
+            variacion = rng.choice((-1, -1, -1, 1)) * rng.uniform(2, 9)
+            antes = round(rng.uniform(70_000, 220_000) / 500) * 500
+            despues = round(antes * (1 + variacion / 100) / 500) * 500
+            cambios.append(
+                {
+                    "fecha": (fecha_datos - timedelta(days=rng.randrange(0, 60))).isoformat(),
+                    "tipo": "cambio_precio",
+                    "p": proyecto["id"],
+                    "c": corredor.id,
+                    "detalle": f"{'Rebaja' if variacion < 0 else 'Alza'} de {_numero(abs(variacion), 1)} % "
+                    f"(USD {_numero(antes)} → {_numero(despues)})",
+                }
+            )
+        con_entrega = [p for p in proyectos if p["corredor"] == corredor.id and p["entrega"]]
+        if con_entrega:
+            proyecto = con_entrega[0]
+            ahora = proyecto["entrega"]
+            cambios.append(
+                {
+                    "fecha": (fecha_datos - timedelta(days=12)).isoformat(),
+                    "tipo": "entrega_reprogramada",
+                    "p": proyecto["id"],
+                    "c": corredor.id,
+                    "detalle": f"Entrega anunciada de {_mes_anio({**ahora, 'anio': ahora['anio'] - 1})} "
+                    f"a {_mes_anio(ahora)} ({ahora['fuente']})",
+                }
+            )
+        sin_ver = [p for p in proyectos if p["corredor"] == corredor.id and not p["unidades_disponibles"]]
+        for proyecto in sin_ver[:2]:
+            cambios.append(
+                {
+                    "fecha": proyecto["ultima_vez"],
+                    "tipo": "deja_de_verse",
+                    "p": proyecto["id"],
+                    "c": corredor.id,
+                    "detalle": f"Sus {proyecto['unidades_anunciadas']} avisos se retiraron "
+                    "(3 corridas completas sin verlos); no es una venta",
+                }
+            )
+    cambios.sort(key=lambda c: (c["fecha"], -_ORDEN_CAMBIOS[c["tipo"]]), reverse=True)
+    calidad = {
+        "unidades_sin_proyecto": sum(1 for u in unidades if u["p"] is None),
+        "unidades_sin_dormitorios": sum(1 for u in unidades if u["d"] is None),
+        "unidades_sin_etapa": sum(1 for u in unidades if u["e"] is None),
+        "proyectos_con_entrega": sum(1 for p in proyectos if p["entrega"]),
+        "coordenadas_sospechosas_excluidas": rng.randint(20, 60),
+        "unidades_con_ficha": round(len(unidades) * 0.4),
+        "saltos_absurdos_excluidos": 1,
+    }
+    return validar(
+        {
+            "version": VERSION,
+            "ejemplo": True,
+            "aviso": "EJEMPLO SINTÉTICO: proyectos, nombres y precios inventados. " + AVISO,
+            "fecha_datos": fecha_datos.isoformat(),
+            "primera_fecha": primera_fecha.isoformat(),
+            "tc": {"valor": 12.03, "fecha": fecha_datos.isoformat(), "fuente": "BCB, tipo de cambio oficial (ejemplo)"},
+            "corredores": corredores_web(lista),
+            "proyectos": proyectos,
+            "unidades": unidades,
+            "oferta_corredor": oferta,
+            "cambios": cambios[:MAX_CAMBIOS],
+            "calidad": calidad,
+        }
+    )
+
+
+def _categoria(dormitorios: int | None) -> str:
+    if dormitorios is None:
+        return "sin_dato"
+    if dormitorios == 0:
+        return "mono"
+    return str(dormitorios) if dormitorios < 4 else "4+"
+
+
+def leer_anterior(ruta: Path | None) -> dict[str, Any] | None:
+    """Un ``atlas.json`` anterior, si existe (para la entrega reprogramada)."""
+    if ruta is None or not ruta.is_file():
+        return None
+    datos: dict[str, Any] = json.loads(ruta.read_text(encoding="utf-8"))
+    return datos

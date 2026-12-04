@@ -9,7 +9,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from atlas import cli
+from atlas import cli, fichas
 from atlas.derivar import COLUMNAS_PRIVADAS, TODAS_PRIVADAS, ciclo, derivar, dormitorios_corregidos
 from atlas.lector import Lectura
 from datos_falsos import LAT0, Escenario
@@ -130,6 +130,58 @@ def test_banderas_de_moneda_y_terreno(tmp_path: Path) -> None:
     assert [filas[i]["apto_agregados"] for i in "1234"] == [False, False, False, True]
 
 
+def test_salto_absurdo_no_es_rebaja_ni_alza(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.tipo_cambio({D[0]: 10.0})
+    # Un error de tipeo (tres ceros de más) y su corrección; después, una rebaja de verdad.
+    escenario.dia(D[0], [{"id": 1, "precio": 80_000.0}])
+    escenario.dia(D[1], [{"id": 1, "precio": 80_000_000.0}])
+    escenario.dia(D[2], [{"id": 1, "precio": 80_000.0}])
+    escenario.dia(D[3], [{"id": 1, "precio": 76_000.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    historial = _consulta(salida, "select * from historial_precios where id_aviso = '1' order by fecha")
+    assert [h["evento"] for h in historial] == ["primero", "salto_absurdo", "salto_absurdo", "baja"]
+    assert [h["precio_plausible"] for h in historial] == [True, False, True, True]
+    aviso = _aviso(salida, "1")
+    # El precio actual es plausible: el aviso sigue en los agregados, con la bandera a la vista.
+    assert (aviso["bandera_salto_absurdo"], aviso["apto_agregados"]) == (True, True)
+
+
+def test_salto_absurdo_sin_rango_queda_fuera_de_los_agregados(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    terreno = {"id": 1, "tipo": "terreno", "tipo_portal": "terreno", "precio": 50_000.0, "m2_terreno": 400.0}
+    escenario.dia(D[0], [terreno, {"id": 2, "operacion": "alquiler", "precio": 500.0}])
+    escenario.dia(D[1], [{**terreno, "precio": 50_000_000.0}, {"id": 2, "operacion": "alquiler", "precio": 50.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    filas = {f["id_aviso"]: f for f in _consulta(salida, "select * from avisos_actuales")}
+    # Sin un rango que diga cuál de los dos precios es el bueno, el aviso no entra en las medianas.
+    for id_aviso in "12":
+        assert (filas[id_aviso]["bandera_salto_absurdo"], filas[id_aviso]["apto_agregados"]) == (True, False)
+    eventos = _consulta(salida, "select evento from historial_precios where fecha = '2026-12-02'")
+    assert sorted(e["evento"] for e in eventos) == ["salto_absurdo", "salto_absurdo"]
+
+
+def test_la_version_implausible_no_entra_en_la_oferta_del_mes(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.corredor("alfa")
+    noviembre, diciembre = date(2026, 11, 30), date(2026, 12, 1)
+    normales = [{"id": i, "precio": 70_000.0 + 1000 * i} for i in range(5)]
+    # El aviso 9 se vio en noviembre con un precio absurdo y se corrigió en diciembre.
+    escenario.dia(noviembre, [*normales, {"id": 9, "precio": 75_000_000.0}])
+    escenario.dia(diciembre, [*normales, {"id": 9, "precio": 75_000.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    filas = _consulta(
+        salida,
+        "select mes, n_avisos, n, usd_m2_p90 from oferta_corredor_mes "
+        "where tipo = 'departamento' and dormitorios = 'todos' and etapa = 'todas' order by mes",
+    )
+    assert [(f["mes"], f["n_avisos"], f["n"]) for f in filas] == [("2026-11", 6, 5), ("2026-12", 6, 6)]
+    assert filas[0]["usd_m2_p90"] < 6000
+
+
 def test_coordenada_compartida_por_tres_oficinas_es_sospechosa(tmp_path: Path) -> None:
     escenario = Escenario(tmp_path)
     escenario.dia(D[0], [{"id": i, "id_oficina": str(i), "norte_m": 500.0} for i in (1, 2, 3)] + [{"id": 4}])
@@ -201,6 +253,77 @@ def test_titulos_reglas_modelo_y_monoambiente(tmp_path: Path) -> None:
         "modelo",
     )
     assert _aviso(salida, "1")["nombre_por"] == "regla"  # lo que leyó la regla no se pisa
+
+
+class LectorQueAnota:
+    """Lector falso que anota los textos que recibe y no lee nada."""
+
+    modelo = "anota"
+
+    def __init__(self) -> None:
+        self.textos: list[str] = []
+
+    def leer(self, textos: list[str]) -> list[Lectura]:
+        self.textos.extend(textos)
+        return [Lectura() for _ in textos]
+
+
+def test_la_descripcion_de_la_ficha_completa_lo_que_el_titulo_no_dice(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.corredor("alfa")
+    escenario.dia(
+        D[0],
+        [
+            {"id": 1, "encabezado": "Departamento de 1 dormitorio en venta"},
+            {"id": 2, "encabezado": "Departamento en venta", "norte_m": 10.0},
+            {"id": 3, "encabezado": "PREVENTA EDIFICIO FICTICIO OCHO, 1 dormitorio", "norte_m": 500.0},
+            {"id": 4, "encabezado": "Departamento de 2 dormitorios", "norte_m": -500.0},
+        ],
+    )
+    descripcion = "Edificio Ficticio Uno, en construcción.\nEntrega marzo 2028. Torre de 18 pisos."
+    fichas.escribir_dia(
+        fichas.ruta_fichas(escenario.privado, D[0]),
+        [
+            fichas.Ficha(id_aviso="1", fecha=D[0], descripcion=descripcion),
+            fichas.Ficha(id_aviso="2", fecha=D[0], descripcion=descripcion),
+            # El título dice preventa y su nombre: manda sobre la descripción.
+            fichas.Ficha(id_aviso="3", fecha=D[0], descripcion=descripcion, pisos_edificio=12),
+        ],
+    )
+    salida = tmp_path / "datos.duckdb"
+    anota = LectorQueAnota()
+    resumen = _derivar(escenario, salida, lector_llm=anota)
+    uno, tres = _aviso(salida, "1"), _aviso(salida, "3")
+    assert (uno["nombre_extraido"], uno["nombre_por"]) == ("Ficticio Uno", "ficha")
+    assert (uno["etapa"], uno["etapa_por"]) == ("en_obra", "ficha")
+    assert (uno["entrega_anio"], uno["entrega_mes"], uno["entrega_por"]) == (2028, 3, "ficha")
+    assert (uno["pisos"], uno["pisos_por"], uno["ficha_fecha"]) == (18, "ficha", D[0])
+    assert (tres["nombre_extraido"], tres["etapa"], tres["etapa_por"]) == ("FICTICIO OCHO", "preventa", "regla")
+    assert (tres["entrega_por"], tres["pisos"]) == ("ficha", 12)  # el dato de la ficha manda sobre su texto
+    assert resumen.con_ficha == 3
+    # Solo el 4 (sin nombre en el título ni ficha) va al modelo, y sin descripción.
+    assert anota.textos == ["Departamento de 2 dormitorios"]
+
+    proyecto = _consulta(salida, "select * from proyectos where nombre = 'Ficticio Uno'")[0]
+    assert (proyecto["etapa_fuente"], proyecto["entrega_fuente"], proyecto["pisos"], proyecto["pisos_fuente"]) == (
+        "ficha",
+        "ficha",
+        18,
+        "ficha",
+    )
+    assert proyecto["unidades_anunciadas"] == 2
+
+
+def test_al_modelo_va_el_titulo_con_la_descripcion(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.dia(D[0], [{"id": 1, "encabezado": "Departamento en venta", "dormitorios": None}])
+    fichas.escribir_dia(
+        fichas.ruta_fichas(escenario.privado, D[0]),
+        [fichas.Ficha(id_aviso="1", fecha=D[0], descripcion="Lindo departamento. Llamar al 70000123.")],
+    )
+    anota = LectorQueAnota()
+    _derivar(escenario, tmp_path / "datos.duckdb", lector_llm=anota)
+    assert anota.textos == ["Título: Departamento en venta\nDescripción: Lindo departamento. Llamar al ."]
 
 
 def test_tope_del_lector_deja_pendientes(tmp_path: Path) -> None:

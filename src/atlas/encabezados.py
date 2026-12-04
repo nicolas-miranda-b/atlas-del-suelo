@@ -14,6 +14,11 @@ lo que se puede leer con seguridad; lo que no resuelven va, con tope y caché, a
   título separado por ``|`` o guiones que no tenga palabras genéricas ni de ubicación. Las reglas no
   llevan nombres de proyectos reales.
 * **Entrega.** Mes y año (o solo año) después de «entrega».
+* **Pisos del edificio.** «edificio de 18 pisos», «torre de 12 niveles» (no el piso de la unidad).
+
+Las mismas reglas se aplican a la **descripción** de la ficha (:func:`leer_descripcion`), línea por
+línea y solo con las formas fuertes del nombre (palabra de edificio, comillas, marca): en un texto
+largo, un tramo suelto entre guiones no identifica un edificio.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 #: Sube cuando cambia lo que devuelven las reglas.
-VERSION_REGLAS = "1"
+VERSION_REGLAS = "2"
 
 Etapa = Literal["preventa", "en_obra", "a_estrenar", "usado"]
 ETAPAS: tuple[Etapa, ...] = ("preventa", "en_obra", "a_estrenar", "usado")
@@ -78,6 +83,11 @@ _ENTREGA = re.compile(
     re.IGNORECASE,
 )
 
+# Pisos del edificio: «edificio de 18 pisos», «12 plantas», «torre de 20 niveles». No «piso 15» ni «15° piso».
+# Desde 4: «casa de 2 plantas» o «dúplex de 2 niveles» hablan de la unidad, no del edificio.
+_PISOS = re.compile(r"(?<![\w.,°º])(\d{1,2})\s+(?:pisos|plantas|niveles)\b", re.IGNORECASE)
+PISOS_MIN, PISOS_MAX = 4, 60
+
 # Nombre tras una palabra de edificio.
 _PREFIJO = re.compile(
     r"\b(?:edifici?o|edif\.|condominio|cond\.|torres?|residencial|proyecto|complejo)\s+(?P<resto>.+)",
@@ -115,7 +125,7 @@ _GENERICAS = _PARADAS | _palabras(
     """
     casa casas terreno terrenos lote lotes local oficina penthouse duplex loft inmueble propiedad
     inversion oportunidad credito directo financiamiento m2 mts precio ocasion remate gran
-    vista panoramica balcon parqueo garaje baulera piscina estudio tipo modelo ochava flex monoflex
+    vista panoramica balcon parqueo garaje baulera piscina estudio tipo modelo ochava flex monoflex area areas social
     cerrado cerrada privado privada familiar seguro segura centrico amplio amplia
     equipetrol equipetro norte sur este oeste centro urubo anillo radial santa cruz bolivia paz cochabamba
     tarija sucre colegio universidad mercado plaza parque
@@ -138,6 +148,7 @@ class LecturaReglas:
     nombre: str | None = None
     entrega_anio: int | None = None
     entrega_mes: int | None = None
+    pisos: int | None = None
 
 
 def sin_acentos(texto: str) -> str:
@@ -197,6 +208,13 @@ def leer_entrega(texto: str) -> tuple[int | None, int | None]:
     return anio, mes
 
 
+def leer_pisos(texto: str) -> int | None:
+    """Pisos del edificio si el texto los dice una sola vez (o siempre igual), entre 4 y 60."""
+    valores = {int(m.group(1)) for m in _PISOS.finditer(texto)}
+    valores = {v for v in valores if PISOS_MIN <= v <= PISOS_MAX}
+    return valores.pop() if len(valores) == 1 else None
+
+
 def _limpiar_nombre(candidato: str) -> str | None:
     """Recorta un nombre en la primera palabra de parada y lo descarta si no queda nada propio."""
     palabras: list[str] = []
@@ -239,7 +257,7 @@ def _tramo_es_nombre(tramo: str) -> bool:
     return any(_palabra_propia(p) for p in palabras)
 
 
-def _candidatos(texto: str) -> Iterator[str | None]:
+def _candidatos(texto: str, *, tramos: bool = True) -> Iterator[str | None]:
     """Nombres posibles, del más confiable al menos: palabra de edificio, comillas, marca, tramo."""
     for encontrada in _PREFIJO.finditer(texto):
         yield _limpiar_nombre(_CORTE.split(encontrada.group("resto"), maxsplit=1)[0])
@@ -254,18 +272,20 @@ def _candidatos(texto: str) -> Iterator[str | None]:
             propias.insert(0, palabra)
         if any(_palabra_propia(p) for p in propias):
             yield f"{' '.join(propias)} {encontrada.group('marca')}"
-    tramos = [t.strip(" .") for t in _SEPARADORES.split(texto)]
-    if len(tramos) > 1:
-        yield from (tramo for tramo in tramos if _tramo_es_nombre(tramo))
+    if not tramos:
+        return
+    partes = [t.strip(" .") for t in _SEPARADORES.split(texto)]
+    if len(partes) > 1:
+        yield from (parte for parte in partes if _tramo_es_nombre(parte))
 
 
-def leer_nombre(texto: str, lugares: frozenset[str] = frozenset()) -> str | None:
+def leer_nombre(texto: str, lugares: frozenset[str] = frozenset(), *, tramos: bool = True) -> str | None:
     """Nombre del edificio, condominio o proyecto, tal como aparece en el título.
 
     ``lugares`` son nombres de zonas, barrios y ciudades ya normalizados (:func:`normalizar_nombre`):
     un candidato que es un lugar («Sopocachi», «Equipetrol Norte») no es un nombre de edificio.
     """
-    for nombre in _candidatos(texto):
+    for nombre in _candidatos(texto, tramos=tramos):
         if nombre and normalizar_nombre(nombre) not in lugares:
             return nombre
     return None
@@ -284,4 +304,42 @@ def leer(encabezado: str | None, lugares: frozenset[str] = frozenset()) -> Lectu
         nombre=leer_nombre(encabezado, lugares),
         entrega_anio=anio,
         entrega_mes=mes,
+        pisos=leer_pisos(encabezado),
+    )
+
+
+def _capitalizado(nombre: str) -> bool:
+    """En un texto largo, un nombre propio va con mayúscula: «que combina diseño» no es un edificio."""
+    return all(p[0].isupper() or p[0].isdigit() or sin_acentos(p) in _CONECTORES for p in nombre.split())
+
+
+#: Palabras que pueden ir en minúscula dentro de un nombre propio («Santa Cruz la Vieja»).
+_CONECTORES = _ARTICULOS | _palabras("de del y")
+
+
+def leer_descripcion(descripcion: str | None, lugares: frozenset[str] = frozenset()) -> LecturaReglas:
+    """Etapa, entrega, nombre y pisos de la descripción de una ficha (no dormitorios).
+
+    La descripción suele hablar de varias unidades o del edificio entero: los dormitorios quedan para
+    el título y el portal. El nombre se busca línea por línea, solo con las formas fuertes y con
+    mayúscula inicial en cada palabra (salvo artículos y «de»).
+    """
+    if not descripcion:
+        return LecturaReglas()
+    nombre = next(
+        (
+            candidato
+            for linea in descripcion.splitlines()
+            for candidato in _candidatos(linea, tramos=False)
+            if candidato and _capitalizado(candidato) and normalizar_nombre(candidato) not in lugares
+        ),
+        None,
+    )
+    anio, mes = leer_entrega(descripcion)
+    return LecturaReglas(
+        etapa=leer_etapa(descripcion),
+        nombre=nombre,
+        entrega_anio=anio,
+        entrega_mes=mes,
+        pisos=leer_pisos(descripcion),
     )

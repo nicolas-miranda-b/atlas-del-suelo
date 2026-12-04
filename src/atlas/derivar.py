@@ -1,14 +1,15 @@
 """Derivadas: de las capas normalizadas a ``datos.duckdb``, recalculado entero en cada corrida.
 
 Lee ``avistamientos/``, ``versiones/``, ``corridas/`` y ``tipo_cambio/`` de la carpeta de datos y
-``versiones_privadas/`` de la carpeta privada, y escribe una base DuckDB con:
+``versiones_privadas/`` y ``fichas/`` (si las hay) de la carpeta privada, y escribe una base DuckDB con:
 
 * ``avisos_actuales``: una fila por aviso con su última versión, estado de ciclo
   (``activo | ausente | retirado``), precio en USD con el tipo de cambio del BCB del último día en
-  que se vio, USD/m², dormitorios corregidos (monoambiente = ``mono``), lo leído del título, banderas
-  de calidad, corredor y proyecto;
+  que se vio, USD/m², dormitorios corregidos (monoambiente = ``mono``), lo leído del título y de la
+  descripción de la ficha, banderas de calidad, corredor y proyecto;
 * ``episodios``: tramos de presencia de cada aviso (se corta tras 3 corridas completas sin verlo);
-* ``historial_precios``: cada cambio de precio o de moneda, en la moneda del aviso;
+* ``historial_precios``: cada cambio de precio o de moneda, en la moneda del aviso; un salto de precio
+  en la misma moneda mayor que ×5 (o menor que ×0,2) es ``salto_absurdo``, no una rebaja ni un alza;
 * ``proyectos`` y ``unidades_proyecto``: la agrupación de :mod:`atlas.proyectos`;
 * ``oferta_corredor_mes``: n, mediana y p10/p90 de USD/m² por corredor, mes, operación y tipo, con la
   mezcla por dormitorios y por etapa; con n < 5 las cifras se ocultan;
@@ -29,7 +30,7 @@ from __future__ import annotations
 import bisect
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ from typing import Any
 import duckdb
 import pyarrow as pa
 
-from atlas import __version__, corredores, encabezados, huella, lector, proyectos
+from atlas import __version__, corredores, encabezados, fichas, huella, lector, proyectos
 
 VERSION_ESQUEMA = "1"
 CORRIDAS_PARA_RETIRO = 3
@@ -47,6 +48,9 @@ N_MINIMO = 5
 USD_M2_MIN, USD_M2_MAX = 250.0, 6000.0
 #: Un terreno en venta por menos de esto casi siempre publica el precio por m².
 TERRENO_PRECIO_MINIMO_USD = 5000.0
+#: Un cambio de precio en la misma moneda por más de ×5 (o menos de ×0,2) es un error de tipeo o su
+#: corrección, no una rebaja ni un alza (el 4-dic-2026: tres saltos, mediana +97.000 %).
+RAZON_SALTO_ABSURDO = 5.0
 #: Coordenada compartida por al menos tantas oficinas: centroide, no edificio.
 OFICINAS_CENTROIDE = 3
 
@@ -112,6 +116,9 @@ ESQUEMA_AVISOS = pa.schema(
         ("entrega_anio", pa.int64()),
         ("entrega_mes", pa.int64()),
         ("entrega_por", pa.string()),
+        ("pisos", pa.int64()),
+        ("pisos_por", pa.string()),
+        ("ficha_fecha", pa.date32()),
         ("nombre_por", pa.string()),
         ("extraido_por", pa.string()),
         ("lectura_pendiente", pa.bool_()),
@@ -125,6 +132,7 @@ ESQUEMA_AVISOS = pa.schema(
         ("bandera_moneda_dudosa", pa.bool_()),
         ("bandera_terreno_usd_m2", pa.bool_()),
         ("bandera_usd_m2_fuera_de_rango", pa.bool_()),
+        ("bandera_salto_absurdo", pa.bool_()),
         ("apto_agregados", pa.bool_()),
         ("id_proyecto", pa.string()),
         ("motivo_union", pa.string()),
@@ -172,6 +180,7 @@ ESQUEMA_PROYECTOS = pa.schema(
         ("entrega_url", pa.string()),
         ("entrega_avisos", pa.int64()),
         ("pisos", pa.int64()),
+        ("pisos_fuente", pa.string()),
         ("unidades_totales", pa.int64()),
         ("registro_fecha", pa.date32()),
         ("tipologias", pa.string()),
@@ -409,6 +418,7 @@ class ResumenDerivar:
     avisos: int = 0
     estados: Counter[str] = field(default_factory=Counter)
     encabezados_candidatos: int = 0
+    con_ficha: int = 0
     resueltos_por_reglas: int = 0
     para_el_modelo: int = 0
     lectura: lector.ResultadoLectura | None = None
@@ -426,13 +436,14 @@ def resumen_markdown(resumen: ResumenDerivar) -> str:
         "",
         f"- Datos al {resumen.fecha_datos.isoformat() if resumen.fecha_datos else '—'}; "
         f"{resumen.avisos} avisos ({', '.join(f'{k}: {v}' for k, v in sorted(resumen.estados.items()))})",
-        f"- Títulos candidatos (venta de departamento o casa en condominio): {resumen.encabezados_candidatos}; "
-        f"resueltos por reglas: {resumen.resueltos_por_reglas}; para el modelo: {resumen.para_el_modelo}",
+        f"- Candidatos (venta de departamento o casa en condominio): {resumen.encabezados_candidatos}, "
+        f"{resumen.con_ficha} con ficha; resueltos por reglas: {resumen.resueltos_por_reglas}; "
+        f"para el modelo: {resumen.para_el_modelo}",
     ]
     if resumen.lectura is not None:
         lectura = resumen.lectura
         lineas.append(
-            f"- Lector `{lectura.modelo}`: {lectura.textos_unicos} títulos únicos, {lectura.desde_cache} de la caché, "
+            f"- Lector `{lectura.modelo}`: {lectura.textos_unicos} textos únicos, {lectura.desde_cache} de la caché, "
             f"{lectura.leidos} leídos en {lectura.llamadas} llamadas, {lectura.pendientes} pendientes"
             + (f" (se detuvo: {lectura.error})" if lectura.error else "")
         )
@@ -447,6 +458,14 @@ def resumen_markdown(resumen: ResumenDerivar) -> str:
 
 
 # ---- Derivar ---------------------------------------------------------------------- #
+
+
+def _primero[T](*opciones: tuple[T | None, str]) -> tuple[T | None, str | None]:
+    """El primer valor que no es nulo, con su origen."""
+    for valor, origen in opciones:
+        if valor is not None:
+            return valor, origen
+    return None, None
 
 
 def _es_candidato(fila: dict[str, Any]) -> bool:
@@ -476,6 +495,25 @@ def _banderas(fila: dict[str, Any]) -> None:
         elif fila["moneda"] == "USD" and tc:
             fila["bandera_moneda_dudosa"] = USD_M2_MIN <= fila["precio"] / tc / m2 <= USD_M2_MAX
         fila["bandera_usd_m2_fuera_de_rango"] = not fila["bandera_moneda_dudosa"]
+
+
+def rango_aplica(fila: dict[str, Any]) -> bool:
+    """Si el rango plausible de USD/m² (250–6.000) dice algo de este aviso: venta de algo construido con m²."""
+    return bool(
+        fila["operacion"] == "venta"
+        and fila["tipo"] in TIPOS_CONSTRUIDOS
+        and fila["usd_m2"] is not None
+        and fila["m2_base"]
+    )
+
+
+def apto_agregados(fila: dict[str, Any]) -> bool:
+    """Tiene USD/m² y ninguna bandera. Tras un salto absurdo, solo si el rango confirma el precio actual."""
+    if fila["usd_m2"] is None:
+        return False
+    if fila["bandera_moneda_dudosa"] or fila["bandera_terreno_usd_m2"] or fila["bandera_usd_m2_fuera_de_rango"]:
+        return False
+    return not (fila["bandera_salto_absurdo"] and not rango_aplica(fila))
 
 
 def _coordenadas(filas: list[dict[str, Any]]) -> None:
@@ -577,8 +615,19 @@ def derivar(
     lista_corredores = corredores.cargar(config / "corredores.geojson")
     registro = proyectos.cargar_registro(config / "proyectos.yaml")
 
-    # Ciclo, superficie, USD/m², reglas sobre el título.
+    historial = _historial_precios(con)
+    saltos = {
+        (f["portal"], f["id_aviso"])
+        for f in historial.select(["portal", "id_aviso", "evento"]).to_pylist()
+        if f["evento"] == "salto_absurdo"
+    }
+
+    # Fichas (capa privada): la más reciente de cada aviso de C21.
+    ultimas_fichas = {("c21", i): f for i, f in fichas.ultimas_fichas(privado).items()}
+
+    # Ciclo, superficie, USD/m², reglas sobre el título y la descripción.
     reglas: dict[tuple[str, str], encabezados.LecturaReglas] = {}
+    de_ficha: dict[tuple[str, str], encabezados.LecturaReglas] = {}
     # Zonas, barrios y ciudades del propio portal: un «nombre» que es un lugar no es un edificio.
     lugares = frozenset(
         nombre
@@ -600,7 +649,15 @@ def derivar(
         fila["m2_base"] = fila["m2_terreno"] if fila["tipo"] in TIPOS_SUELO else fila["m2_construidos"]
         base = fila["m2_base"]
         fila["usd_m2"] = round(fila["precio_usd"] / base, 2) if fila["precio_usd"] is not None and base else None
-        reglas[(fila["portal"], fila["id_aviso"])] = encabezados.leer(fila["encabezado"], lugares)
+        clave = (fila["portal"], fila["id_aviso"])
+        reglas[clave] = encabezados.leer(fila["encabezado"], lugares)
+        ficha = ultimas_fichas.get(clave)
+        fila["ficha_fecha"] = ficha.fecha if ficha else None
+        fila["_descripcion"] = ficha.descripcion if ficha else None
+        lectura_ficha = encabezados.leer_descripcion(fila["_descripcion"], lugares)
+        if ficha and ficha.pisos_edificio and encabezados.PISOS_MIN <= ficha.pisos_edificio <= encabezados.PISOS_MAX:
+            lectura_ficha = replace(lectura_ficha, pisos=ficha.pisos_edificio)
+        de_ficha[clave] = lectura_ficha
     _coordenadas(filas)
     for fila in filas:
         fila["corredor"], fila["corredor_por"] = corredores.asignar(
@@ -612,23 +669,21 @@ def derivar(
             zona=fila["zona"],
         )
         _banderas(fila)
-        fila["apto_agregados"] = (
-            fila["usd_m2"] is not None
-            and not fila["bandera_moneda_dudosa"]
-            and not fila["bandera_terreno_usd_m2"]
-            and not fila["bandera_usd_m2_fuera_de_rango"]
-        )
+        fila["bandera_salto_absurdo"] = (fila["portal"], fila["id_aviso"]) in saltos
+        fila["apto_agregados"] = apto_agregados(fila)
 
-    # Lo que las reglas no resuelven va al lector de modelo (con caché y tope).
+    # Lo que las reglas (título y descripción) no resuelven va al lector de modelo (con caché y tope).
     pendientes: list[tuple[dict[str, Any], str]] = []
     for fila in filas:
         if not _es_candidato(fila):
             continue
         resumen.encabezados_candidatos += 1
-        r = reglas[(fila["portal"], fila["id_aviso"])]
+        resumen.con_ficha += fila["ficha_fecha"] is not None
+        clave = (fila["portal"], fila["id_aviso"])
+        r, d = reglas[clave], de_ficha[clave]
         falta_dormitorios = r.dormitorios is None and not fila["dormitorios"] and not r.varias_tipologias
-        if fila["encabezado"] and (r.nombre is None or falta_dormitorios):
-            pendientes.append((fila, lector.texto_para_enviar(fila["encabezado"])))
+        if (fila["encabezado"] or fila["_descripcion"]) and ((r.nombre or d.nombre) is None or falta_dormitorios):
+            pendientes.append((fila, lector.texto_para_enviar(fila["encabezado"], fila["_descripcion"])))
         else:
             resumen.resueltos_por_reglas += 1
     resumen.para_el_modelo = len(pendientes)
@@ -647,7 +702,8 @@ def derivar(
 
     for fila in filas:
         clave = (fila["portal"], fila["id_aviso"])
-        r = reglas[clave]
+        r, d = reglas[clave], de_ficha[clave]
+        del fila["_descripcion"]
         enviado = clave in leidas
         m = leidas.get(clave) or lector.Lectura()
         fila["lectura_pendiente"] = enviado and leidas[clave] is None
@@ -662,21 +718,32 @@ def derivar(
         fila["categoria_dormitorios"] = (
             categoria(fila["dormitorios"]) if fila["tipo"] in ("departamento", "casa") else None
         )
-        fila["nombre_extraido"], fila["nombre_por"] = (
-            (r.nombre, "regla") if r.nombre else (m.nombre, "modelo" if m.nombre else None)
+        # Primero el título (regla), después la descripción de la ficha (regla), al final el modelo.
+        fila["nombre_extraido"], fila["nombre_por"] = _primero(
+            (r.nombre, "regla"), (d.nombre, "ficha"), (m.nombre, "modelo")
         )
         fila["nombre_norm"] = encabezados.normalizar_nombre(fila["nombre_extraido"])
-        fila["etapa"], fila["etapa_por"] = (r.etapa, "regla") if r.etapa else (m.etapa, "modelo" if m.etapa else None)
-        if r.entrega_anio:
-            fila["entrega_anio"], fila["entrega_mes"], fila["entrega_por"] = r.entrega_anio, r.entrega_mes, "regla"
-        elif m.entrega_anio:
-            fila["entrega_anio"], fila["entrega_mes"], fila["entrega_por"] = m.entrega_anio, m.entrega_mes, "modelo"
-        else:
-            fila["entrega_anio"] = fila["entrega_mes"] = fila["entrega_por"] = None
-        usados = {fila["dormitorios_por"], fila["nombre_por"], fila["etapa_por"], fila["entrega_por"]}
+        fila["etapa"], fila["etapa_por"] = _primero((r.etapa, "regla"), (d.etapa, "ficha"), (m.etapa, "modelo"))
+        fila["pisos"], fila["pisos_por"] = _primero((r.pisos, "regla"), (d.pisos, "ficha"))
+        fila["entrega_anio"] = fila["entrega_mes"] = fila["entrega_por"] = None
+        for anio, mes, por in (
+            (r.entrega_anio, r.entrega_mes, "regla"),
+            (d.entrega_anio, d.entrega_mes, "ficha"),
+            (m.entrega_anio, m.entrega_mes, "modelo"),
+        ):
+            if anio:
+                fila["entrega_anio"], fila["entrega_mes"], fila["entrega_por"] = anio, mes, por
+                break
+        usados = {
+            fila["dormitorios_por"],
+            fila["nombre_por"],
+            fila["etapa_por"],
+            fila["entrega_por"],
+            fila["pisos_por"],
+        }
         if enviado and leidas[clave] is not None:
             fila["extraido_por"] = origen_modelo
-        elif "regla" in usados:
+        elif usados & {"regla", "ficha"}:
             fila["extraido_por"] = "regla"
         else:
             fila["extraido_por"] = None
@@ -737,7 +804,7 @@ def derivar(
         ),
     }
     con.register("_avisos", tablas["avisos_actuales"])
-    tablas["historial_precios"] = _historial_precios(con)
+    tablas["historial_precios"] = historial
     tablas["oferta_corredor_mes"] = _oferta_corredor_mes(con)
     resumen.oferta_filas = tablas["oferta_corredor_mes"].num_rows
     ultima = max((d for d in ultima_completa.values() if d), default=None)
@@ -769,12 +836,22 @@ def derivar(
     return resumen
 
 
+def _lista_sql(valores: Iterable[str]) -> str:
+    return ", ".join(f"'{v}'" for v in sorted(valores))
+
+
 def _historial_precios(con: duckdb.DuckDBPyConnection) -> pa.Table:
-    """Cada cambio de precio o de moneda de cada aviso (y el primero), con el USD del día."""
+    """Cada cambio de precio o de moneda de cada aviso (y el primero), con el USD del día.
+
+    Un cambio en la misma moneda con razón mayor que :data:`RAZON_SALTO_ABSURDO` (o menor que su
+    inversa) es ``salto_absurdo``: no cuenta como ``baja`` ni ``sube``. ``precio_plausible`` dice si el
+    USD/m² de esa versión cae en 250–6.000 (solo venta de algo construido; si no, nulo).
+    """
     return con.sql(
-        """
+        f"""
         with v as (
-            select portal, id_aviso, fecha, precio, moneda,
+            select portal, id_aviso, fecha, precio, moneda, operacion, tipo,
+                   case when tipo in ({_lista_sql(TIPOS_SUELO)}) then m2_terreno else m2_construidos end as m2_base,
                    lag(precio) over w as precio_anterior,
                    lag(moneda) over w as moneda_anterior,
                    row_number() over w as n
@@ -784,25 +861,37 @@ def _historial_precios(con: duckdb.DuckDBPyConnection) -> pa.Table:
         cambios as (
             select * from v
             where n = 1 or precio is distinct from precio_anterior or moneda is distinct from moneda_anterior
+        ),
+        conusd as (
+            select c.*, t.bob_por_usd,
+                   case when c.moneda = 'USD' then c.precio
+                        when c.moneda = 'BOB' then round(c.precio / t.bob_por_usd, 2) end as precio_usd
+            from cambios c
+            asof left join tc t on c.fecha >= t.fecha
         )
-        select c.portal, c.id_aviso, c.fecha,
-               c.precio, c.moneda, c.precio_anterior, c.moneda_anterior,
+        select portal, id_aviso, fecha,
+               precio, moneda, precio_anterior, moneda_anterior,
                case
-                   when c.n = 1 then 'primero'
-                   when c.precio is null then 'oculto'
-                   when c.moneda is distinct from c.moneda_anterior then 'cambio_moneda'
-                   when c.precio_anterior is null then 'visible'
-                   when c.precio < c.precio_anterior then 'baja'
+                   when n = 1 then 'primero'
+                   when precio is null then 'oculto'
+                   when moneda is distinct from moneda_anterior then 'cambio_moneda'
+                   when precio_anterior is null then 'visible'
+                   when precio_anterior > 0 and (precio / precio_anterior > {RAZON_SALTO_ABSURDO}
+                                                 or precio / precio_anterior < {1 / RAZON_SALTO_ABSURDO})
+                        then 'salto_absurdo'
+                   when precio < precio_anterior then 'baja'
                    else 'sube'
                end as evento,
-               case when c.moneda = c.moneda_anterior and c.precio_anterior > 0
-                    then round((c.precio / c.precio_anterior - 1) * 100, 2) end as variacion_pct,
-               t.bob_por_usd,
-               case when c.moneda = 'USD' then c.precio
-                    when c.moneda = 'BOB' then round(c.precio / t.bob_por_usd, 2) end as precio_usd
-        from cambios c
-        asof left join tc t on c.fecha >= t.fecha
-        order by c.portal, c.id_aviso, c.fecha
+               case when moneda = moneda_anterior and precio_anterior > 0
+                    then round((precio / precio_anterior - 1) * 100, 2) end as variacion_pct,
+               bob_por_usd,
+               precio_usd,
+               case when m2_base > 0 then round(precio_usd / m2_base, 2) end as usd_m2,
+               case when operacion = 'venta' and tipo in ({_lista_sql(TIPOS_CONSTRUIDOS)}) and m2_base > 0
+                         and precio_usd is not null
+                    then precio_usd / m2_base between {USD_M2_MIN} and {USD_M2_MAX} end as precio_plausible
+        from conusd
+        order by portal, id_aviso, fecha
         """
     ).to_arrow_table()
 
@@ -833,7 +922,12 @@ def _oferta_corredor_mes(con: duckdb.DuckDBPyConnection) -> pa.Table:
             where a.corredor is not null and a.operacion is not null
         ),
         conusd as (
-            select *, case when apto and m2_base > 0 then precio_usd / m2_base end as usd_m2 from base
+            -- La observación del mes con un precio implausible (un error de tipeo ya corregido) no entra.
+            select *, case when apto and m2_base > 0
+                                and (not (operacion = 'venta' and tipo in ({_lista_sql(TIPOS_CONSTRUIDOS)}))
+                                     or precio_usd / m2_base between {USD_M2_MIN} and {USD_M2_MAX})
+                           then precio_usd / m2_base end as usd_m2
+            from base
         ),
         agregado as (
             select corredor, mes, operacion, tipo,

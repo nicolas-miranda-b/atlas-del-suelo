@@ -12,8 +12,16 @@
 # crudo, que se empuja de nuevo. `atlas tipo-cambio` relee el BCB. Normalizar es idempotente: si un
 # día quedó sin normalizar (o sin su capa privada), la corrida siguiente lo recupera.
 #
+# `atlas fichas` pide la ficha de los avisos nuevos o cambiados dentro de un corredor (tope diario de
+# 150, 3 s entre pedidos) y guarda la descripción saneada en fichas/ del crudo, nunca en los datos.
+#
+# Publicación (apagada): solo si la variable de repo PUBLICAR_WEB vale «true», se deriva la base y se
+# exporta atlas.json a web/ del repo de datos (privado por ahora). Nunca como artefacto ni Release:
+# en un repo público serían públicos.
+#
 # Este repo es público y sus logs también: aquí nunca se imprime un aviso ni se sube el crudo
-# como artefacto. `atlas capturar`, `normalizar` y `tipo-cambio` solo imprimen conteos.
+# como artefacto. `atlas capturar`, `normalizar`, `tipo-cambio`, `fichas`, `derivar` y `exportar-web`
+# solo imprimen conteos.
 name: Diario
 
 on:
@@ -125,13 +133,23 @@ jobs:
             echo "::warning::No se pudo leer el tipo de cambio del BCB; se reintenta en la próxima corrida."
           fi
 
-      # Segundo commit al crudo, ya con lo privado normalizado. Va antes que los datos: si falla, los
-      # datos no se empujan y la corrida siguiente rehace el día (un día sin capa privada cuenta
-      # como pendiente).
+      # Fichas de los avisos nuevos o cambiados en un corredor, con tope diario (cuenta lo pedido en la
+      # captura y en la repesca). Solo conteos en el log. Un bloqueo o un error avisa y no detiene el
+      # resto: lo leído se guarda y la corrida siguiente sigue con lo pendiente.
+      - name: Fichas de C21
+        run: |
+          if ! atlas fichas --datos datos-repo --privado crudo-repo --tope 150; then
+            echo "::warning::Las fichas de C21 no se leyeron enteras (ver el resumen); se sigue."
+          fi
+
+      # Segundo commit al crudo, ya con lo privado normalizado y las fichas. Va antes que los datos: si
+      # falla, los datos no se empujan y la corrida siguiente rehace el día (un día sin capa privada
+      # cuenta como pendiente).
       - name: Empujar lo privado al repo del crudo
         run: |
           fecha="$(TZ=America/La_Paz date +%F)"
-          bash .github/scripts/empujar.sh crudo-repo "c21 ${fecha}: versiones privadas" versiones_privadas
+          bash .github/scripts/empujar.sh crudo-repo "c21 ${fecha}: versiones privadas y fichas" \
+            versiones_privadas fichas
 
       - name: Empujar al repo de datos
         run: |
@@ -139,6 +157,24 @@ jobs:
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh datos-repo "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})" \
             avistamientos versiones corridas tipo_cambio
+
+      # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. La base se deriva
+      # en el disco del runner (lleva columnas privadas y nunca sale de ahí); al repo de datos solo va
+      # atlas.json, que tiene solo columnas públicas.
+      - name: Derivar y exportar atlas.json
+        if: vars.PUBLICAR_WEB == 'true'
+        run: |
+          pip install -e ".[derivar]"
+          atlas derivar --datos datos-repo --privado crudo-repo --salida "$RUNNER_TEMP/datos.duckdb"
+          atlas exportar-web --duckdb "$RUNNER_TEMP/datos.duckdb" \
+            --salida datos-repo/web/atlas.json --anterior datos-repo/web/atlas.json
+
+      - name: Empujar atlas.json al repo de datos
+        if: vars.PUBLICAR_WEB == 'true'
+        run: |
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          fecha="$(TZ=America/La_Paz date +%F)"
+          bash .github/scripts/empujar.sh datos-repo "web ${fecha}: atlas.json" web
 
       - name: Resultado
         if: steps.decidir.outputs.correr == 'true'

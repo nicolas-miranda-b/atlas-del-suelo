@@ -1,5 +1,5 @@
 """Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
-``derivar`` y ``corredores-borrador``.
+``fichas``, ``derivar``, ``corredores-borrador`` y ``exportar-web``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
 ``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from atlas import __version__, almacen, captura, fuentes, humo, normalizar, tipo_cambio
+from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, tipo_cambio
 from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
 
@@ -117,6 +117,27 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fichas(args: argparse.Namespace) -> int:
+    fuente = fuentes.cargar(args.fuentes).fuente("c21")
+    if not fuente.se_lee:
+        print(f"{fuente.id}: estado {fuente.estado.value}; no se lee (ver config/fuentes.yaml)", file=sys.stderr)
+        return 2
+    if args.pausa < fichas.PAUSA_MINIMA:
+        print(f"fichas: la pausa entre pedidos no puede ser menor que {fichas.PAUSA_MINIMA} s", file=sys.stderr)
+        return 2
+    if args.privado.resolve().is_relative_to(args.datos.resolve()):
+        print("fichas: la capa privada no puede ir dentro de --datos", file=sys.stderr)
+        return 2
+    lista = corredores.cargar(args.config / "corredores.geojson")
+    hoy = almacen.fecha_bolivia(almacen.ahora_utc())
+    with ClienteEducado(min_intervalo=args.pausa) as cliente:
+        resumen = fichas.correr(args.datos, args.privado, cliente, lista, fecha=hoy, tope=args.tope)
+    texto = fichas.resumen_markdown(resumen)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return fichas.CODIGO_SALIDA[resumen.estado]
+
+
 def _derivar(args: argparse.Namespace) -> int:
     from atlas import derivar, lector
 
@@ -161,6 +182,29 @@ def _corredores_borrador(args: argparse.Namespace) -> int:
     coleccion = corredores.borrador(puntos, definiciones, fecha=fecha[0] if fecha else "")
     corredores.escribir(args.salida, coleccion)
     print(f"{len(coleccion['features'])} corredores borrador con {len(puntos)} avisos de referencia en {args.salida}")
+    return 0
+
+
+def _exportar_web(args: argparse.Namespace) -> int:
+    from atlas import web
+
+    if args.esquema is not None:
+        args.esquema.parent.mkdir(parents=True, exist_ok=True)
+        args.esquema.write_bytes(web.texto_esquema().encode("utf-8"))
+        print(f"Esquema escrito en {args.esquema}")
+    if args.salida is None:
+        return 0 if args.esquema is not None else 2
+    lista = corredores.cargar(args.config / "corredores.geojson")
+    if args.ejemplo:
+        datos = web.ejemplo(lista)
+    elif args.duckdb is None:
+        print("exportar-web: falta --duckdb (o --ejemplo)", file=sys.stderr)
+        return 2
+    else:
+        datos = web.exportar(args.duckdb, lista, anterior=web.leer_anterior(args.anterior))
+    texto = web.resumen(datos, web.escribir(args.salida, datos))
+    print(texto)
+    _al_resumen_del_job(texto)
     return 0
 
 
@@ -212,6 +256,22 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
     p.set_defaults(funcion=_tipo_cambio)
 
+    p = sub.add_parser("fichas", help="descripción y hechos de la ficha de C21 de los avisos nuevos o cambiados")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos (versiones y avistamientos)")
+    p.add_argument(
+        "--privado",
+        required=True,
+        type=Path,
+        help="clon del repo del crudo: lee versiones_privadas/ y escribe fichas/ (nunca dentro de --datos)",
+    )
+    p.add_argument(
+        "--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson (solo fichas en corredores)"
+    )
+    p.add_argument("--tope", type=int, default=fichas.TOPE_DIARIO, help="fichas por día (por omisión 150)")
+    p.add_argument("--pausa", type=float, default=fichas.PAUSA_MINIMA, help="segundos entre pedidos (mínimo 3)")
+    p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION)
+    p.set_defaults(funcion=_fichas)
+
     p = sub.add_parser("derivar", help="recalcula las derivadas (avisos, proyectos, oferta) en un datos.duckdb")
     p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
     p.add_argument("--privado", required=True, type=Path, help="carpeta con versiones_privadas/ (el clon del crudo)")
@@ -239,6 +299,17 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--salida", type=Path, default=Path("config/corredores.geojson"))
     p.add_argument("--departamento", default="Santa Cruz")
     p.set_defaults(funcion=_corredores_borrador)
+
+    p = sub.add_parser("exportar-web", help="atlas.json público para la página del sitio (contrato versión 1)")
+    p.add_argument("--duckdb", type=Path, default=None, help="base de atlas derivar (local o pública)")
+    p.add_argument("--salida", type=Path, default=None, help="archivo atlas.json (se reemplaza entero)")
+    p.add_argument("--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson")
+    p.add_argument(
+        "--anterior", type=Path, default=None, help="atlas.json de la corrida anterior (para la entrega reprogramada)"
+    )
+    p.add_argument("--ejemplo", action="store_true", help="un atlas.json sintético, con datos inventados")
+    p.add_argument("--esquema", type=Path, default=None, help="escribe el JSON Schema del contrato en esta ruta")
+    p.set_defaults(funcion=_exportar_web)
     return parser
 
 
