@@ -444,8 +444,8 @@ ocultan, como en `oferta_corredor_mes`.
 ## 18. Lo que no hace todavía
 
 Publicar (la variable `PUBLICAR_WEB` no existe todavía y el repo de datos es privado), la página del
-sitio con la ficha imprimible, una lista de exclusión para los retiros (hoy se hacen a mano, ver
-`FUENTES.md`), lote y normativa.
+sitio con la ficha imprimible y una lista de exclusión para los retiros (hoy se hacen a mano, ver
+`FUENTES.md`). Lote y normativa: un piloto con dos fajas (§22).
 
 ## 19. Fichas (`fichas.py`, `atlas fichas`)
 
@@ -538,3 +538,165 @@ exporta `atlas.json` contra el anterior y se empuja a `web/atlas.json` del **rep
 por ahora). Nunca se sube como artefacto ni como Release: en un repo público serían públicos (una
 prueba lo comprueba en todos los workflows). La caché del lector vive en el runner y se pierde: mientras
 el lector sea el simulado no importa; con una clave de LLM habrá que guardarla en el crudo.
+
+## 22. Piloto de lote (`normativa.py`, `lote.py`, `residual.py`, `lote_web.py`, `atlas lote`)
+
+Cuánto se puede construir en un lote rectangular con la normativa de su zona, cuánto se vende con los
+precios del corredor y cuánto se puede pagar por él. **No reemplaza una consulta al municipio ni un
+estudio de suelo.** La normativa, qué está verificado y qué no, está en `docs/normativa.md`.
+
+```
+atlas lote --zona f1-segundo-anillo --superficie 600 --frente 20 [--fondo 30] [--esquina]
+           [--mezcla 1:55:40,2:85:45,3:115:15] [--comparar] [--atlas-json outputs/web/atlas-ejemplo.json]
+           [--precio-m2 1:1650,2:1600] [--costo-obra 480] [--absorcion 2] [--meses-obra 24] [--tasa 0.20]
+           [--eficiencia 0.70] [--vendible-computable 0.90] [--categoria-retiro 1] [--ecosostenible]
+```
+
+imprime la ficha en Markdown: capacidad, precio máximo y sensibilidad de cada configuración lado a lado
+(`--comparar` suma la compacta, la mixta y la familiar), las reglas usadas con su cita, lo que está por
+verificar y los supuestos. Los precios salen del `atlas.json` dado (por omisión el ejemplo sintético, y
+la ficha lo dice) o de `--precio-m2`. Necesita el extra `lote`.
+
+Las fórmulas de abajo son las del código, en el orden en que se aplican, para repetirlas en TypeScript.
+`EPS = 1e-9`. Los casos de paridad (`casos_paridad`) traen entradas y salidas: la implementación de la
+página tiene que dar lo mismo con estas **tolerancias**: m² y fracciones con los mismos decimales que el
+JSON (2 en m², 4 en ocupación y eficiencia), enteros iguales, y el precio máximo a ±1 USD.
+
+### 22.1 Entradas
+
+- **Lote**: `S` (m²), `F` frente (m), `P` fondo (`S / F` si no se da), `esquina` (uno de los lados de
+  largo `P` da a la segunda calle).
+- **Norma** (de las reglas verificadas de la zona; los casos de paridad la traen completa en `norma`):
+  `ia`, `rfo` (5), `lmc` (3), `nb` niveles de basamento (6), `h` altura de piso (3,4), `apoyo` (0,7),
+  `retiro[3]` (3,5; 3; 2), `incremento[3]` (0,25; 0,2; 0,15), `incentivo_eco`, `est_mayor_80` (1),
+  `est_menor_80` (0,25), `est_visitas` (0,15), `modulo_est` (25), `uso_colectivo` (0,07).
+- **Supuestos de capacidad**: `vc` vendible/computable (0,90), `ef` eficiencia vendible/construido
+  (0,70), `cp` computable por planta (0,85), `pmin` planta mínima (150 m²), `cat` categoría de retiro
+  (1), `eco` (no), `nmax` niveles (60).
+- **Mezcla**: tipologías `(dᵢ dormitorios, mᵢ m², pᵢ participación)`; las participaciones se normalizan
+  a suma 1.
+
+### 22.2 Planta de cada nivel `n` (1 = planta baja), `c = cat − 1`
+
+Basamento (`n ≤ nb`):
+
+```
+frontal      = rfo si n ≤ 2, si no lmc
+ancho        = F − (frontal si esquina, si no 0)
+prof         = P − frontal
+si ancho ≤ 0 o prof ≤ 0: planta = 0
+colindancias = prof + ancho si esquina, si no 2·prof + ancho
+planta       = máx(0, ancho·prof − (1 − apoyo)·colindancias·retiro[c])
+```
+
+Torre (`n > nb`), `k = n − nb` (por verificar: desde 1 en el primer nivel de torre):
+
+```
+r     = retiro[c] + incremento[c]·k
+ancho = F − lmc − r si esquina, si no F − 2·r
+prof  = P − lmc − r
+planta = ancho·prof si ancho > 0 y prof > 0, si no 0
+```
+
+El 30 % sin apoyo se descuenta como una franja de patio de ancho `retiro[c]` a lo largo de las
+colindancias (dos laterales y el fondo; en esquina, una lateral y el fondo).
+
+### 22.3 Volumen
+
+```
+objetivo = ia·(1 + (incentivo_eco si eco, si no 0))·S
+acumulado = 0; limitado = "niveles_max"
+para n = 1 … nmax:
+    planta = planta(n)
+    si planta < pmin o planta ≤ 0: limitado = "retiros"; cortar
+    usa = mín(planta·cp, objetivo − acumulado)        → plantas[n] = (parte, planta, usa)
+    acumulado += usa
+    si acumulado ≥ objetivo − EPS: limitado = "indice"; cortar
+m2_computables = acumulado
+huella = planta del nivel 1;  ocupacion = huella / S
+pisos = cantidad de plantas;  altura = pisos·h
+```
+
+### 22.4 Departamentos, estacionamientos y m²
+
+```
+vendibles = m2_computables·vc
+promedio  = Σ pᵢ·mᵢ
+N  = ⌊vendibles / promedio + EPS⌋
+nᵢ = ⌊N·pᵢ + EPS⌋;  usados = Σ nᵢ·mᵢ
+orden: por resto (N·pᵢ − nᵢ) de mayor a menor, empate la primera de la mezcla
+para j en orden: si Σ nᵢ ≥ N cortar; si usados + mⱼ ≤ vendibles + EPS: nⱼ += 1; usados += mⱼ
+m2_vendibles_usados = usados
+
+grandes = Σ nᵢ con mᵢ ≥ 80;  chicos = Σ nᵢ con mᵢ < 80
+base    = ⌈grandes·est_mayor_80 − EPS⌉ + ⌈chicos·est_menor_80 − EPS⌉
+visitas = ⌈base·est_visitas − EPS⌉;  plazas = base + visitas
+m2_estacionamiento = plazas·modulo_est
+
+m2_construidos = máx(usados / ef, m2_computables + m2_estacionamiento)
+eficiencia_efectiva = usados / m2_construidos
+area_uso_colectivo = uso_colectivo·S si Σ nᵢ > 20, si no 0   (informativa)
+```
+
+Avisos: superficie o frente por debajo del mínimo verificado (`superficie_minima_*`, `frente_minimo_*`,
+los de esquina si es esquina), límite por retiros o por el tope de niveles, y cuando el máximo de los
+construidos es el de computables + estacionamientos (la eficiencia supuesta no deja lugar a los
+estacionamientos).
+
+### 22.5 Precio máximo (método residual de `factibilidad-inmobiliaria`)
+
+No se reimplementa: `residual.py` arma los `Parametros` de `inmobiliario.config` (commit fijado en el
+extra `lote`) y llama a `inmobiliario.flujos.precio_maximo_terreno`, que busca el precio del terreno que
+deja el **VAN del capital propio en cero a la tasa exigida** (flujos mensuales con preventa, crédito
+constructor, IT e IUE; forma cerrada y, si no aplica, bisección). Lo que pone el Atlas:
+
+```
+precio_terreno     = 0 (no cambia la respuesta)
+superficie_lote_m2 = S
+unidades           = Σ nᵢ
+m2_vendibles       = m2_vendibles_usados
+m2_construidos     = m2_construidos
+precio_m2          = Σ nᵢ·mᵢ·Pr(dᵢ) / Σ nᵢ·mᵢ
+costo_obra_m2      = 480 (supuesto)
+absorcion          = unidades·2/60 por mes (supuesto: 30 meses de venta), o la dada
+meses_obra         = 24;  tasa_exigida = 0,20 (supuestos)
+```
+
+El resto de los `Parametros` quedan como los trae `factibilidad-inmobiliaria` y se listan, con su
+rótulo, en `lote_supuestos.precio_maximo`.
+
+`Pr(d)`, precio de venta por tipología: la **mediana de USD/m²** (`um2`) de las `unidades` de
+`atlas.json` del corredor de la zona con `d` dormitorios (4 o más van juntos), si hay al menos 5; si no,
+la mediana del corredor entero (al menos 5); si no, no hay precio máximo. Es precio **pedido**, no de
+cierre.
+
+Ventas = `flujos(p).indicadores.ingresos` (suma de los contratos). Incidencia = precio máximo / ventas.
+
+### 22.6 Sensibilidad
+
+```
+costo_obra_m2' = costo_obra_m2·costo·(1 + g·meses_atraso)
+precio_m2'     = precio_m2·precio
+meses_obra'    = meses_obra + meses_atraso
+```
+
+Escenarios: costos ×1,10 y ×1,20; precio ×0,90 y ×0,85; atraso de 3 y 6 meses. `g`, gastos generales de
+obra por mes de atraso como fracción del costo directo, sale de `control-obra` (commit fijado):
+`gastos_generales_bs_sem·52/12 / presupuesto_total` de su obra = 40.000·52/12 / 19.880.000 ≈ 0,87 % por
+mes (supuestos de ese repositorio). El atraso además corre la entrega, las escrituras, los gastos y los
+intereses dentro del residual.
+
+### 22.7 Claves en `atlas.json` (aditivas: el contrato sigue en versión 1)
+
+- `normativa`: por zona, id, nombre, código, corredor, ubicación, a qué lotes aplica, aviso y las
+  reglas (clave, nombre, valor, unidad, estado, `verificado_el`, cita corta, URL del PDF y nota).
+- `lote_supuestos`: aviso, los supuestos de capacidad y de precio máximo (cada uno con valor, unidad y
+  fuente o «supuesto»), los escenarios y las dependencias con su commit.
+- `lotes_ejemplo`: 4 lotes **hipotéticos** (`"hipotetico": true`; no son avisos ni terrenos reales),
+  dos por faja, medianero y esquina, con la capacidad, el precio máximo y la sensibilidad de las tres
+  configuraciones, con los precios del corredor del mismo JSON.
+- `casos_paridad`: 10 de `"tipo": "capacidad"` (lote, norma, mezcla, supuestos → salida completa, con
+  las plantas) y 8 de `"tipo": "precio_maximo"` (`parametros` completos de `factibilidad-inmobiliaria`
+  → precio máximo, método y ventas). Las pruebas del repo los recalculan desde sus entradas.
+
+Sin `config/normativa` (o con `--sin-lote`) las cuatro claves van nulas.
