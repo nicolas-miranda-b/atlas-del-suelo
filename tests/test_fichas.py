@@ -236,3 +236,25 @@ def test_cli_fichas_imprime_conteos_y_nunca_textos(
     assert cli.main([*argumentos, "--config", str(escenario.config), "--pausa", "1"]) == 2
     adentro = ["fichas", "--datos", str(escenario.datos), "--privado", str(escenario.datos / "x")]
     assert cli.main(adentro) == 2
+
+
+def test_la_regla_de_coordenada_es_la_de_las_derivadas() -> None:
+    from atlas import derivar
+
+    assert fichas.OFICINAS_CENTROIDE == derivar.OFICINAS_CENTROIDE
+
+
+def test_una_coordenada_buena_fuera_de_los_poligonos_no_cae_por_la_etiqueta(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.corredor("alfa", etiqueta="ZonaA")
+    lejos = {"norte_m": 5000.0, "zona": "ZonaA"}
+    escenario.dia(
+        D[0],
+        [
+            {"id": 1, "url": _url(1), **lejos},  # coordenada buena fuera del polígono: sin corredor
+            # Tres oficinas en el mismo punto: centroide, cae por la etiqueta.
+            *({"id": i, "url": _url(i), "id_oficina": str(i), "norte_m": 3000.0} for i in (2, 3, 4)),
+        ],
+    )
+    lista = fichas.pendientes(escenario.datos, escenario.privado, _lista(escenario))
+    assert [p.id_aviso for p in lista] == ["2", "3", "4"]

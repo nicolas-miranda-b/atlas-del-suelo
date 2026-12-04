@@ -48,6 +48,8 @@ PAUSA_MINIMA = 3.0
 #: Errores seguidos (sin contar los 404) que detienen la corrida.
 ERRORES_SEGUIDOS = 3
 LARGO_MAXIMO = 4000
+#: Igual que ``derivar.OFICINAS_CENTROIDE`` (aquí sin DuckDB: la captura diaria no lo instala).
+OFICINAS_CENTROIDE = 3
 
 #: Campos de ``entity`` que pasan, con el nombre con que se guardan. Todo lo demás se descarta.
 CAMPOS_ENTIDAD: Mapping[str, str] = {
@@ -283,6 +285,29 @@ def _leer_capa(base: Path, capa: str, columnas: Sequence[str], portal: str) -> l
     return filas
 
 
+def coordenadas_utiles(avisos: Iterable[tuple[str, Mapping[str, Any], Mapping[str, Any]]]) -> set[str]:
+    """Ids cuya coordenada sirve, con la misma regla que ``derivar._coordenadas``.
+
+    Una coordenada con ``calidad_geo = ok`` deja de servir si en el mismo punto (5 decimales) publican
+    3 o más oficinas o avisos de 2 o más zonas: es un centroide, no un edificio.
+    """
+    puntos: dict[str, tuple[float, float]] = {}
+    oficinas: dict[tuple[float, float], set[str]] = {}
+    zonas: dict[tuple[float, float], set[str]] = {}
+    for id_aviso, version, privada in avisos:
+        if version["calidad_geo"] != "ok" or privada.get("lat") is None or privada.get("lon") is None:
+            continue
+        punto = (round(privada["lat"], 5), round(privada["lon"], 5))
+        puntos[id_aviso] = punto
+        oficinas.setdefault(punto, set()).add(version.get("id_oficina") or "?")
+        zonas.setdefault(punto, set()).add(f"{version['departamento']}|{version['zona']}")
+    return {
+        id_aviso
+        for id_aviso, punto in puntos.items()
+        if len(oficinas[punto]) < OFICINAS_CENTROIDE and len(zonas[punto]) < 2
+    }
+
+
 def pendientes(
     datos: Path,
     privado: Path,
@@ -294,7 +319,18 @@ def pendientes(
     if not dias:
         return []
     activos = {str(i) for i in pq.read_table(dias[-1], columns=["id_aviso"]).column("id_aviso").to_pylist()}
-    columnas = ["fecha", "id_aviso", "operacion", "tipo", "tipo_portal", "departamento", "zona", "calidad_geo", "url"]
+    columnas = [
+        "fecha",
+        "id_aviso",
+        "operacion",
+        "tipo",
+        "tipo_portal",
+        "departamento",
+        "zona",
+        "calidad_geo",
+        "id_oficina",
+        "url",
+    ]
     ultimas: dict[str, dict[str, Any]] = {}
     for fila in _leer_capa(datos, "versiones", columnas, portal):
         actual = ultimas.get(fila["id_aviso"])
@@ -305,6 +341,9 @@ def pendientes(
         for f in _leer_capa(privado, "versiones_privadas", ["fecha", "id_aviso", "lat", "lon", "encabezado"], portal)
     }
     fichas = ultimas_fichas(privado, portal)
+    utiles = coordenadas_utiles(
+        (id_aviso, v, privadas.get((id_aviso, v["fecha"]), {})) for id_aviso, v in ultimas.items()
+    )
     salida: list[Pendiente] = []
     for id_aviso, version in ultimas.items():
         candidato = version["operacion"] == "venta" and (
@@ -316,24 +355,14 @@ def pendientes(
         if ficha is not None and ficha.fecha >= version["fecha"]:
             continue
         privada = privadas.get((id_aviso, version["fecha"]), {})
-        # Por el polígono y, si no cae en ninguno, por la etiqueta del portal (una coordenada que las
-        # derivadas declaren sospechosa también cae por la etiqueta).
-        corredor = next(
-            (
-                encontrado
-                for util in (version["calidad_geo"] == "ok", False)
-                if (
-                    encontrado := corredores.asignar(
-                        lista_corredores,
-                        lat=privada.get("lat"),
-                        lon=privada.get("lon"),
-                        coordenada_util=util,
-                        departamento=version["departamento"],
-                        zona=version["zona"],
-                    )[0]
-                )
-            ),
-            None,
+        # Como en las derivadas: por el polígono si la coordenada sirve; si no, por la etiqueta del portal.
+        corredor, _ = corredores.asignar(
+            lista_corredores,
+            lat=privada.get("lat"),
+            lon=privada.get("lon"),
+            coordenada_util=id_aviso in utiles,
+            departamento=version["departamento"],
+            zona=version["zona"],
         )
         if corredor is None:
             continue
