@@ -60,7 +60,7 @@ existen en la versión `--publico`.
 | Lugar | `departamento`, `municipio`, `zona`, `corredor`, `corredor_por` (`poligono`, `etiqueta`), `h3_9`, `calidad_geo`, `coordenada_util`, `motivo_coordenada` (`compartida_por_oficinas`, `varias_zonas`, `sin_coordenada`, `baja_precision`…), `avisos_en_coordenada`, `oficinas_en_coordenada` |
 | Precio | `precio`, `moneda`, `precio_oculto`, `fecha_tc`, `bob_por_usd`, `precio_usd`, `usd_m2` |
 | Dormitorios | `dormitorios_portal`, `dormitorios` (corregido; 0 = monoambiente), `categoria_dormitorios` (`mono`, `1`, `2`, `3`, `4+`), `dormitorios_por` (`regla`, `portal`, `modelo`), `varias_tipologias` |
-| Título | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `nombre_por`, `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
+| Título y ficha | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `pisos` (del edificio), `pisos_por`, `ficha_fecha`, `nombre_por` (los `_por`: `regla` = título, `ficha` = descripción o dato de la ficha, `modelo`), `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
 | Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `bandera_salto_absurdo`, `apto_agregados` |
 | Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `separado_por_registro`) |
 | *(privada)* | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
@@ -74,8 +74,9 @@ existen en la versión `--publico`.
 nulo si no es venta de algo construido).
 
 **`proyectos`** (clave `id_proyecto`: `p-…` automático, `r-<id>` del registro): `nombre`,
-`nombre_norm`, `origen` (`automatico`, `registro`), `corredor`, `etapa`, `etapa_fuente`, `etapa_url`,
-`entrega_anio`, `entrega_mes`, `entrega_fuente`, `entrega_url`, `entrega_avisos`, `pisos`,
+`nombre_norm`, `origen` (`automatico`, `registro`), `corredor`, `etapa`, `etapa_fuente` (`encabezado`, `ficha`,
+`registro`, `modelo`; igual `entrega_fuente` y `pisos_fuente`), `etapa_url`,
+`entrega_anio`, `entrega_mes`, `entrega_fuente`, `entrega_url`, `entrega_avisos`, `pisos`, `pisos_fuente`,
 `unidades_totales`, `registro_fecha`, `tipologias`, `n_mono`, `n_1d`, `n_2d`, `n_3d`, `n_4d_mas`,
 `n_dorm_sin_dato`, `m2_min`, `m2_max`, `usd_m2_mediana`, `usd_m2_min`, `usd_m2_max`, `precio_usd_min`,
 `precio_usd_max`, `n_precios`, `unidades_anunciadas`, `unidades_disponibles`, `unidades_activas`,

@@ -394,6 +394,13 @@ def _moda[T](valores: Iterable[T], orden: Sequence[T] | None = None) -> tuple[T 
     return valor, veces
 
 
+def _fuente(fuentes: set[str | None]) -> str:
+    """De dónde sale un dato del proyecto: el título manda sobre la ficha y la ficha sobre el modelo."""
+    if "regla" in fuentes:
+        return "encabezado"
+    return "ficha" if "ficha" in fuentes else "modelo"
+
+
 def ficha(grupo: Grupo, miembros: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Ficha de un proyecto a partir de las filas de ``avisos_actuales`` de sus miembros."""
     registro = grupo.registro
@@ -409,8 +416,7 @@ def ficha(grupo: Grupo, miembros: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     else:
         etapa, _ = _moda([m["etapa"] for m in miembros], _ORDEN_ETAPAS)
         if etapa is not None:
-            fuentes = {m["etapa_por"] for m in miembros if m["etapa"] == etapa}
-            etapa_fuente = "encabezado" if "regla" in fuentes else "modelo"
+            etapa_fuente = _fuente({m["etapa_por"] for m in miembros if m["etapa"] == etapa})
 
     entrega_anio: int | None = None
     entrega_mes: int | None = None
@@ -425,8 +431,18 @@ def ficha(grupo: Grupo, miembros: Sequence[Mapping[str, Any]]) -> dict[str, Any]
         mejor, entrega_avisos = _moda(entregas)
         if mejor is not None:
             entrega_anio, entrega_mes = mejor
-            fuentes = {m["entrega_por"] for m in miembros if (m["entrega_anio"], m["entrega_mes"]) == mejor}
-            entrega_fuente = "encabezado" if "regla" in fuentes else "modelo"
+            entrega_fuente = _fuente(
+                {m["entrega_por"] for m in miembros if (m["entrega_anio"], m["entrega_mes"]) == mejor}
+            )
+
+    pisos: int | None = None
+    pisos_fuente: str | None = None
+    if registro and registro.pisos:
+        pisos, pisos_fuente = registro.pisos.valor, "registro"
+    else:
+        pisos, _ = _moda([m.get("pisos") for m in miembros])
+        if pisos is not None:
+            pisos_fuente = _fuente({m.get("pisos_por") for m in miembros if m.get("pisos") == pisos})
 
     tipologias = Counter(m["categoria_dormitorios"] or "sin_dato" for m in miembros)
     m2 = [m["m2_construidos"] for m in miembros if m["m2_construidos"]]
@@ -453,7 +469,8 @@ def ficha(grupo: Grupo, miembros: Sequence[Mapping[str, Any]]) -> dict[str, Any]
         "entrega_fuente": entrega_fuente,
         "entrega_url": entrega_url,
         "entrega_avisos": entrega_avisos,
-        "pisos": registro.pisos.valor if registro and registro.pisos else None,
+        "pisos": pisos,
+        "pisos_fuente": pisos_fuente,
         "unidades_totales": registro.unidades_totales.valor if registro and registro.unidades_totales else None,
         "registro_fecha": max(
             (d.fecha for d in (registro.etapa, registro.entrega, registro.pisos, registro.unidades_totales) if d),

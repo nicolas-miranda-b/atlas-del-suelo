@@ -9,7 +9,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from atlas import cli
+from atlas import cli, fichas
 from atlas.derivar import COLUMNAS_PRIVADAS, TODAS_PRIVADAS, ciclo, derivar, dormitorios_corregidos
 from atlas.lector import Lectura
 from datos_falsos import LAT0, Escenario
@@ -253,6 +253,77 @@ def test_titulos_reglas_modelo_y_monoambiente(tmp_path: Path) -> None:
         "modelo",
     )
     assert _aviso(salida, "1")["nombre_por"] == "regla"  # lo que leyó la regla no se pisa
+
+
+class LectorQueAnota:
+    """Lector falso que anota los textos que recibe y no lee nada."""
+
+    modelo = "anota"
+
+    def __init__(self) -> None:
+        self.textos: list[str] = []
+
+    def leer(self, textos: list[str]) -> list[Lectura]:
+        self.textos.extend(textos)
+        return [Lectura() for _ in textos]
+
+
+def test_la_descripcion_de_la_ficha_completa_lo_que_el_titulo_no_dice(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.corredor("alfa")
+    escenario.dia(
+        D[0],
+        [
+            {"id": 1, "encabezado": "Departamento de 1 dormitorio en venta"},
+            {"id": 2, "encabezado": "Departamento en venta", "norte_m": 10.0},
+            {"id": 3, "encabezado": "PREVENTA EDIFICIO LUNARIA, 1 dormitorio", "norte_m": 500.0},
+            {"id": 4, "encabezado": "Departamento de 2 dormitorios", "norte_m": -500.0},
+        ],
+    )
+    descripcion = "Edificio Neblina Azul, en construcción.\nEntrega marzo 2028. Torre de 18 pisos."
+    fichas.escribir_dia(
+        fichas.ruta_fichas(escenario.privado, D[0]),
+        [
+            fichas.Ficha(id_aviso="1", fecha=D[0], descripcion=descripcion),
+            fichas.Ficha(id_aviso="2", fecha=D[0], descripcion=descripcion),
+            # El título dice preventa y Lunaria: manda sobre la descripción.
+            fichas.Ficha(id_aviso="3", fecha=D[0], descripcion=descripcion, pisos_edificio=12),
+        ],
+    )
+    salida = tmp_path / "datos.duckdb"
+    anota = LectorQueAnota()
+    resumen = _derivar(escenario, salida, lector_llm=anota)
+    uno, tres = _aviso(salida, "1"), _aviso(salida, "3")
+    assert (uno["nombre_extraido"], uno["nombre_por"]) == ("Neblina Azul", "ficha")
+    assert (uno["etapa"], uno["etapa_por"]) == ("en_obra", "ficha")
+    assert (uno["entrega_anio"], uno["entrega_mes"], uno["entrega_por"]) == (2028, 3, "ficha")
+    assert (uno["pisos"], uno["pisos_por"], uno["ficha_fecha"]) == (18, "ficha", D[0])
+    assert (tres["nombre_extraido"], tres["etapa"], tres["etapa_por"]) == ("LUNARIA", "preventa", "regla")
+    assert (tres["entrega_por"], tres["pisos"]) == ("ficha", 12)  # el dato de la ficha manda sobre su texto
+    assert resumen.con_ficha == 3
+    # Solo el 4 (sin nombre en el título ni ficha) va al modelo, y sin descripción.
+    assert anota.textos == ["Departamento de 2 dormitorios"]
+
+    proyecto = _consulta(salida, "select * from proyectos where nombre = 'Neblina Azul'")[0]
+    assert (proyecto["etapa_fuente"], proyecto["entrega_fuente"], proyecto["pisos"], proyecto["pisos_fuente"]) == (
+        "ficha",
+        "ficha",
+        18,
+        "ficha",
+    )
+    assert proyecto["unidades_anunciadas"] == 2
+
+
+def test_al_modelo_va_el_titulo_con_la_descripcion(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.dia(D[0], [{"id": 1, "encabezado": "Departamento en venta", "dormitorios": None}])
+    fichas.escribir_dia(
+        fichas.ruta_fichas(escenario.privado, D[0]),
+        [fichas.Ficha(id_aviso="1", fecha=D[0], descripcion="Lindo departamento. Llamar al 70000123.")],
+    )
+    anota = LectorQueAnota()
+    _derivar(escenario, tmp_path / "datos.duckdb", lector_llm=anota)
+    assert anota.textos == ["Título: Departamento en venta\nDescripción: Lindo departamento. Llamar al ."]
 
 
 def test_tope_del_lector_deja_pendientes(tmp_path: Path) -> None:
