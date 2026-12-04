@@ -103,7 +103,7 @@ class Escenario:
                         "hash_contenido": _hash(huella),
                         "receta_hash": "prueba",
                         "h3_9": celda_h3(lat, lon, a["calidad_geo"]),
-                        "url": f"https://ejemplo.invalid/aviso/{id_aviso}",
+                        "url": a.get("url") or f"https://ejemplo.invalid/aviso/{id_aviso}",
                         "id_corrida": corrida,
                     }
                 )

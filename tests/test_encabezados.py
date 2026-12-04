@@ -1,10 +1,19 @@
-"""Reglas sobre encabezados inventados: dormitorios, monoambiente, etapa, nombre y entrega."""
+"""Reglas sobre encabezados y descripciones inventados: dormitorios, monoambiente, etapa, nombre, entrega y pisos."""
 
 from __future__ import annotations
 
 import pytest
 
-from atlas.encabezados import leer, leer_dormitorios, leer_entrega, leer_etapa, leer_nombre, normalizar_nombre
+from atlas.encabezados import (
+    leer,
+    leer_descripcion,
+    leer_dormitorios,
+    leer_entrega,
+    leer_etapa,
+    leer_nombre,
+    leer_pisos,
+    normalizar_nombre,
+)
 
 
 @pytest.mark.parametrize(
@@ -125,3 +134,40 @@ def test_un_lugar_no_es_nombre_de_edificio() -> None:
     assert leer_nombre("Departamento en venta - Loma Inventada", lugares) is None
     assert leer_nombre("Departamento en venta - Villa Ficticia - Edificio Lunaria", lugares) == "Lunaria"
     assert leer_nombre("Departamento en venta - Loma Inventada") == "Loma Inventada"
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Edificio de 18 pisos con piscina", 18),
+        ("Torre inventada de 22 niveles. Piso 15.", 22),
+        ("Departamento en el piso 15", None),
+        ("Casa de 2 plantas en condominio", None),  # la unidad, no el edificio
+        ("Edificio de 12 pisos; la torre B también tiene 9 pisos", None),  # dos cifras: no se elige
+        ("Proyecto de 120 pisos", None),
+    ],
+)
+def test_pisos(texto: str, esperado: int | None) -> None:
+    assert leer_pisos(texto) == esperado
+
+
+DESCRIPCION = """DEPARTAMENTO EN PRE VENTA, EDIFICIO NEBLINA AZUL
+Av. Inventada y calle Ficticia.
+SUPERFICIE: 52 m2. PISO: 15.
+ENTREGA DICIEMBRE 2027
+Edificio de 20 pisos con piscina y área social.
+Modelo A - Living comedor - Cocina equipada"""
+
+
+def test_la_descripcion_da_etapa_entrega_nombre_y_pisos() -> None:
+    lectura = leer_descripcion(DESCRIPCION)
+    assert (lectura.etapa, lectura.nombre, lectura.pisos) == ("preventa", "NEBLINA AZUL", 20)
+    assert (lectura.entrega_anio, lectura.entrega_mes) == (2027, 12)
+    # Los dormitorios de una descripción no se leen (suele hablar de varias unidades).
+    assert lectura.dormitorios is None
+    assert leer_descripcion(None) == leer_descripcion("")
+
+
+def test_en_la_descripcion_un_tramo_suelto_no_es_nombre() -> None:
+    assert leer_descripcion("Hermoso departamento - Cocina Italiana - Vista Linda").nombre is None
+    assert leer_nombre("Departamento - Neblina Azul") == "Neblina Azul"
