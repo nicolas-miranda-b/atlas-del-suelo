@@ -90,13 +90,13 @@ Son tres cosas distintas y siempre se muestran por separado:
 ## Cómo pedir el retiro
 
 **De un aviso.** Si publicaste un aviso (o sos el dueño del inmueble) y no querés que aparezca, escribí
-a <!-- contacto --> con el enlace del aviso o su número. Se saca de la página y de los datos públicos
+a [nicolasmbast@gmail.com](mailto:nicolasmbast@gmail.com) con el enlace del aviso o su número. Se saca de la página y de los datos públicos
 en la corrida siguiente a la respuesta, y no se vuelve a mostrar aunque siga publicado en el portal.
 
-**De una fuente.** Si sos parte de un portal y no querés que se lea, escribí a <!-- contacto -->. La
+**De una fuente.** Si sos parte de un portal y no querés que se lea, escribí a [nicolasmbast@gmail.com](mailto:nicolasmbast@gmail.com). La
 fuente pasa a «bloqueada» en `config/fuentes.yaml` (deja de leerse desde la corrida siguiente) y lo
 derivado de ella se saca de la página y de los datos públicos.
 
 **Un dato equivocado.** Si un proyecto aparece con un nombre, una etapa o una entrega que no
-corresponde, escribí a <!-- contacto --> con la fuente correcta (la página del desarrollador, por
+corresponde, escribí a [nicolasmbast@gmail.com](mailto:nicolasmbast@gmail.com) con la fuente correcta (la página del desarrollador, por
 ejemplo). El registro curado (`config/proyectos.yaml`) manda sobre lo leído en los avisos.
