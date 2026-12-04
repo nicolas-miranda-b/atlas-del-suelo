@@ -84,6 +84,8 @@ def test_el_json_cumple_el_contrato(tmp_path: Path) -> None:
     datos = _exportar(tmp_path)
     assert web.AtlasWeb.model_validate(datos)
     assert (datos["version"], datos["ejemplo"]) == (1, False)
+    # Sin normativa, las claves del piloto de lote quedan nulas (son aditivas: el contrato sigue en 1).
+    assert all(datos.get(k) is None for k in ("normativa", "lote_supuestos", "lotes_ejemplo", "casos_paridad"))
     assert (datos["fecha_datos"], datos["primera_fecha"]) == ("2026-12-06", "2026-12-01")
     assert datos["tc"] == {"valor": 12.03, "fecha": "2026-12-01", "fuente": "BCB, tipo de cambio oficial"}
     assert [c["id"] for c in datos["corredores"]] == ["alfa"]
@@ -192,12 +194,16 @@ def test_el_esquema_del_repo_es_el_del_codigo() -> None:
 
 
 def test_el_ejemplo_es_sintetico_determinista_y_es_el_del_repo() -> None:
+    pytest.importorskip("inmobiliario")
+    from atlas import normativa
+
     lista = corredores.cargar(RAIZ / "config" / "corredores.geojson")
-    datos = web.ejemplo(lista)
+    zonas = normativa.cargar(RAIZ / "config" / "normativa")
+    datos = web.ejemplo(lista, zonas=zonas)
     assert datos["ejemplo"] is True
     assert datos["aviso"].startswith("EJEMPLO SINTÉTICO")
     assert all(u["url"] is None for u in datos["unidades"])
-    assert datos == web.ejemplo(lista)
+    assert datos == web.ejemplo(lista, zonas=zonas)
     guardado = json.loads((RAIZ / "outputs" / "web" / "atlas-ejemplo.json").read_text(encoding="utf-8"))
     assert guardado == datos
     assert len(json.dumps(datos, ensure_ascii=False, separators=(",", ":")).encode()) < 400_000
@@ -238,6 +244,7 @@ def test_cli_exportar_web(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert cli.main(argumentos) == 0
     texto = capsys.readouterr().out
     assert "proyectos: 4" in texto
+    assert "Lote: sin normativa" in texto
     assert "secreto" not in texto
     escrito = salida.read_text(encoding="utf-8")
     assert "\n" not in escrito

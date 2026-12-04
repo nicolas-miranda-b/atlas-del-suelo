@@ -160,11 +160,12 @@ jobs:
 
       # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. La base se deriva
       # en el disco del runner (lleva columnas privadas y nunca sale de ahí); al repo de datos solo va
-      # atlas.json, que tiene solo columnas públicas.
+      # atlas.json, que tiene solo columnas públicas. El extra `lote` (factibilidad-inmobiliaria y
+      # control-obra fijados a un commit) solo se instala acá: la captura no lo necesita.
       - name: Derivar y exportar atlas.json
         if: vars.PUBLICAR_WEB == 'true'
         run: |
-          pip install -e ".[derivar]"
+          pip install -e ".[derivar,lote]"
           atlas derivar --datos datos-repo --privado crudo-repo --salida "$RUNNER_TEMP/datos.duckdb"
           atlas exportar-web --duckdb "$RUNNER_TEMP/datos.duckdb" \
             --salida datos-repo/web/atlas.json --anterior datos-repo/web/atlas.json

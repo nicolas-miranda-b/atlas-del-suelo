@@ -38,8 +38,15 @@ app = [
     "pydeck==0.9.3",
     "pandas==3.1.2",
 ]
+# lote: piloto de lote (`atlas lote` y las claves del lote de `exportar-web`). Dependencias del mismo autor,
+# fijadas a un commit de su main: el método residual (factibilidad-inmobiliaria) y el costo del atraso de
+# obra (control-obra). Traen matplotlib, numpy y networkx; la captura diaria no las instala.
+lote = [
+    "inmobiliario @ git+https://github.com/nicolas-miranda-b/factibilidad-inmobiliaria.git@9d064d152ee295819571c6983da84d2c4ad292a0",
+    "obra @ git+https://github.com/nicolas-miranda-b/control-obra.git@4d1ccfdf755ed40dd776f83ea372656e4a8cb071",
+]
 dev = [
-    "atlas[derivar,llm,app]",
+    "atlas[derivar,llm,app,lote]",
     "pytest==9.2.0",
     "ruff==0.17.6",
     "mypy==2.4.1",
@@ -51,6 +58,10 @@ atlas = "atlas.cli:main"
 
 [project.urls]
 Repository = "https://github.com/nicolas-miranda-b/atlas-del-suelo"
+
+[tool.hatch.metadata]
+# Las dependencias del extra lote son repositorios fijados a un commit (referencias directas).
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/atlas"]
@@ -75,8 +86,12 @@ files = ["src", "tests", "app"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-# pyarrow, h3, pydeck y pandas no traen anotaciones de tipos (py.typed).
-module = ["pyarrow", "pyarrow.*", "h3", "h3.*", "pydeck", "pydeck.*", "pandas", "pandas.*"]
+# pyarrow, h3, pydeck y pandas no traen anotaciones de tipos (py.typed);
+# inmobiliario (factibilidad-inmobiliaria) y obra (control-obra) no publican py.typed.
+module = [
+    "pyarrow", "pyarrow.*", "h3", "h3.*", "pydeck", "pydeck.*", "pandas", "pandas.*",
+    "inmobiliario", "inmobiliario.*", "obra", "obra.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

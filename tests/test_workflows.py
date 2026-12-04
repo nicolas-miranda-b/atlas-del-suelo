@@ -33,6 +33,11 @@ def test_la_publicacion_depende_de_publicar_web() -> None:
     # atlas.json va al repo de datos; la base derivada se queda en el disco del runner.
     assert "datos-repo/web/atlas.json" in publicar[0]["run"]
     assert '--salida "$RUNNER_TEMP/datos.duckdb"' in publicar[0]["run"]
+    # El piloto de lote (normativa y precio máximo) se instala solo para publicar, no para capturar.
+    assert 'pip install -e ".[derivar,lote]"' in publicar[0]["run"]
+    instalaciones = [p["run"] for p in pasos if "pip install" in p.get("run", "") and p not in publicar]
+    assert instalaciones
+    assert not any("lote" in r for r in instalaciones)
 
 
 def test_las_fichas_van_al_crudo_despues_de_normalizar() -> None:

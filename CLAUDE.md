@@ -50,15 +50,25 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 - Para mirar el crudo a mano en Windows, `python -X utf8`: sin eso la consola muestra «ó» como «�».
 - Método y criterios de completitud: `docs/metodo.md`.
 - Extras: `pip install -e .` es la captura; `.[derivar]` agrega DuckDB, `.[llm]` el SDK de Anthropic,
-  `.[app]` Streamlit, pydeck y pandas; `.[dev]` trae todo. Las pruebas nunca llaman a un LLM real
+  `.[app]` Streamlit, pydeck y pandas, `.[lote]` el método residual y el atraso de obra; `.[dev]` trae
+  todo. Las pruebas nunca llaman a un LLM real
   (`conftest.py` borra `ANTHROPIC_API_KEY`): el lector por omisión es el simulado.
 - La base local de `atlas derivar` (sin `--publico`) lleva columnas privadas: nunca va a un commit, a
   `tests/` ni a una captura commiteada. Fixtures de derivadas: `tests/datos_falsos.py`.
+- **Piloto de lote** (`docs/metodo.md` §22, `docs/normativa.md`). La normativa está en
+  `config/normativa/<zona>.yaml`: **nunca una cifra normativa sin artículo y página**; lo que no tiene
+  cita exacta va `por_verificar` y, si el cálculo le pone un valor, la nota dice que es un supuesto. Los
+  PDF del municipio no se commitean (se citan con URL, página y sha256). Los lotes de ejemplo son
+  hipotéticos (nunca un aviso ni un terreno real). El extra `.[lote]` trae `factibilidad-inmobiliaria`
+  y `control-obra` **fijados a un commit** (`residual.COMMIT_*` y `pyproject.toml` tienen que coincidir;
+  una prueba lo comprueba); no se copia su código, se adapta (`residual.py`). Solo el paso de publicación
+  del workflow diario lo instala. Si cambia algo del lote, regenerar el ejemplo y el esquema.
 
 ## Comandos
 
 `humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas` (solo con el extra base),
-`derivar`, `corredores-borrador` y `exportar-web` (con el extra `derivar`). Ver el README.
+`derivar`, `corredores-borrador` y `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
+del piloto) y `lote` (con el extra `lote`). Ver el README.
 
 ## Esquema de `datos.duckdb` (`atlas derivar`, `VERSION_ESQUEMA = 1`)
 

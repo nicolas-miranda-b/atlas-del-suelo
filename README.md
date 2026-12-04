@@ -49,6 +49,21 @@ arma el `atlas.json` que lee la página del sitio, solo con columnas públicas (
 [outputs/web/atlas-ejemplo.json](outputs/web/atlas-ejemplo.json)). Un salto de precio absurdo (un error
 de tipeo) no cuenta como rebaja ni alza.
 
+**Etapa 5: piloto de lote.** `atlas lote` dice cuánto se puede construir en un lote de dos fajas de
+Santa Cruz (F1, 2.º anillo, en Equipetrol; F3, Av. Cristo Redentor, en Zona Norte), con la normativa
+del Código de Urbanismo y Obras citada artículo por artículo ([docs/normativa.md](docs/normativa.md)):
+huella, pisos, m² computables, vendibles y construidos, departamentos por mezcla y estacionamientos.
+Con los precios del corredor del Atlas, calcula el precio máximo que se puede pagar por el lote con el
+método residual de [factibilidad-inmobiliaria](https://github.com/nicolas-miranda-b/factibilidad-inmobiliaria)
+y su sensibilidad a costos, precios y atrasos (el costo del atraso sale de
+[control-obra](https://github.com/nicolas-miranda-b/control-obra)). Los supuestos (eficiencia, costo de
+obra, absorción) están a la vista. **No reemplaza una consulta al municipio ni un estudio de suelo.**
+
+```
+pip install -e ".[lote]"
+atlas lote --zona f1-segundo-anillo --superficie 600 --frente 20 --comparar
+```
+
 Todavía no se publican datos. Qué se lee de cada portal, qué se publica y cómo pedir un retiro:
 [FUENTES.md](FUENTES.md). Cómo se recorre el portal, cuándo una corrida cuenta como completa, cómo se
 normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
@@ -63,6 +78,7 @@ atlas fichas --datos <dir> --privado <dir>    # fichas de avisos nuevos o cambia
 atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: sin columnas privadas
 atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
 atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON público del sitio; --ejemplo: sintético
+atlas lote --zona f3-cristo-redentor --superficie 1000 --frente 25  # capacidad y precio máximo de un lote
 ```
 
 ### Explorador local

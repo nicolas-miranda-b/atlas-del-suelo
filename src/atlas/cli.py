@@ -1,9 +1,10 @@
 """Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
-``fichas``, ``derivar``, ``corredores-borrador`` y ``exportar-web``.
+``fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web`` y ``lote``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
 ``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
-la captura diaria no lo necesite.
+la captura diaria no lo necesite. ``lote`` (y las claves del lote de ``exportar-web``) necesitan el extra
+``lote`` (``factibilidad-inmobiliaria`` y ``control-obra`` fijados a un commit).
 """
 
 from __future__ import annotations
@@ -195,17 +196,101 @@ def _exportar_web(args: argparse.Namespace) -> int:
     if args.salida is None:
         return 0 if args.esquema is not None else 2
     lista = corredores.cargar(args.config / "corredores.geojson")
-    if args.ejemplo:
-        datos = web.ejemplo(lista)
-    elif args.duckdb is None:
-        print("exportar-web: falta --duckdb (o --ejemplo)", file=sys.stderr)
+    zonas = None
+    carpeta = args.normativa or args.config / "normativa"
+    if not args.sin_lote and carpeta.is_dir():
+        from atlas import normativa
+
+        zonas = normativa.cargar(carpeta)
+    try:
+        if args.ejemplo:
+            datos = web.ejemplo(lista, zonas=zonas)
+        elif args.duckdb is None:
+            print("exportar-web: falta --duckdb (o --ejemplo)", file=sys.stderr)
+            return 2
+        else:
+            datos = web.exportar(args.duckdb, lista, anterior=web.leer_anterior(args.anterior), zonas=zonas)
+    except ImportError as error:
+        print(f"exportar-web: {error} (o --sin-lote)", file=sys.stderr)
         return 2
-    else:
-        datos = web.exportar(args.duckdb, lista, anterior=web.leer_anterior(args.anterior))
     texto = web.resumen(datos, web.escribir(args.salida, datos))
     print(texto)
     _al_resumen_del_job(texto)
     return 0
+
+
+def _lista(texto: str | None) -> dict[int, float]:
+    """``"1:1650,2:1600"`` → {1: 1650.0, 2: 1600.0}."""
+    if not texto:
+        return {}
+    pares = (parte.split(":") for parte in texto.split(","))
+    return {int(d): float(v) for d, v in pares}
+
+
+def _lote(args: argparse.Namespace) -> int:
+    import json
+    from dataclasses import replace
+
+    from atlas import lote, lote_web, normativa, residual
+
+    zonas = normativa.cargar(args.normativa)
+    if args.zona not in zonas:
+        print(f"lote: zona {args.zona!r} desconocida; hay: {', '.join(zonas)}", file=sys.stderr)
+        return 2
+    zona = zonas[args.zona]
+    try:
+        terreno = lote.Lote(args.superficie, args.frente, args.fondo, args.esquina)
+        mezcla = lote.leer_mezcla(args.mezcla) if args.mezcla else lote.MEZCLA_POR_OMISION
+        sup_cap = lote.SupuestosCapacidad(
+            vendible_computable=args.vendible_computable,
+            eficiencia=args.eficiencia,
+            categoria_retiro=args.categoria_retiro,
+            ecosostenible=args.ecosostenible,
+        )
+        sup_res = residual.SupuestosResidual(
+            costo_obra_m2=args.costo_obra,
+            absorcion=args.absorcion,
+            meses_obra=args.meses_obra,
+            tasa_exigida=args.tasa,
+        )
+        manuales = _lista(args.precio_m2)
+    except ValueError as error:
+        print(f"lote: {error}", file=sys.stderr)
+        return 2
+    configuraciones = [lote.Configuracion("Elegida" if args.mezcla else "Mixta (1 a 3 dorm.)", mezcla, sup_cap)]
+    if args.comparar:
+        configuraciones += [
+            replace(c, supuestos=sup_cap) for c in lote.CONFIGURACIONES_POR_OMISION if c.mezcla != mezcla
+        ]
+    dormitorios = {t.dormitorios for c in configuraciones for t in c.mezcla}
+    unidades: list[dict[str, object]] = []
+    origen = "dados a mano"
+    if args.atlas_json is not None and args.atlas_json.is_file():
+        datos = json.loads(args.atlas_json.read_text(encoding="utf-8"))
+        unidades = datos.get("unidades", [])
+        origen = f"mediana del corredor en {args.atlas_json.name} al {datos.get('fecha_datos')}"
+        if datos.get("ejemplo"):
+            origen += " (EJEMPLO SINTÉTICO: precios inventados)"
+    precios = residual.precios_del_corredor(unidades, zona.corredor or "", dormitorios)
+    for d, valor in manuales.items():
+        precios[d] = residual.PrecioTipologia(d, valor, 0, "manual")
+    faltan = [d for d in sorted(dormitorios) if d not in precios or precios[d].usd_m2 is None]
+    if faltan:
+        print(f"lote: sin precio de venta para {faltan} dormitorios (usar --precio-m2 d:usd)", file=sys.stderr)
+    try:
+        evaluaciones = [residual.evaluar(terreno, zona, c, precios, sup_res) for c in configuraciones]
+    except ImportError as error:
+        print(f"lote: {error}", file=sys.stderr)
+        return 2
+    print(lote_web.ficha(terreno, zona, evaluaciones, origen, sup_res))
+    return 0
+
+
+def residual_defecto(campo: str) -> float:
+    from atlas.residual import SupuestosResidual
+
+    valor: float = getattr(SupuestosResidual(), campo)
+    return valor
 
 
 def construir_parser() -> argparse.ArgumentParser:
@@ -309,7 +394,37 @@ def construir_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--ejemplo", action="store_true", help="un atlas.json sintético, con datos inventados")
     p.add_argument("--esquema", type=Path, default=None, help="escribe el JSON Schema del contrato en esta ruta")
+    p.add_argument(
+        "--normativa", type=Path, default=None, help="carpeta de normativa (por omisión, <config>/normativa)"
+    )
+    p.add_argument("--sin-lote", action="store_true", help="sin las claves del piloto de lote")
     p.set_defaults(funcion=_exportar_web)
+
+    p = sub.add_parser("lote", help="ficha de un lote: capacidad, precio máximo y sensibilidad (extra lote)")
+    p.add_argument("--zona", required=True, help="id de config/normativa (f1-segundo-anillo, f3-cristo-redentor)")
+    p.add_argument("--superficie", required=True, type=float, help="m²")
+    p.add_argument("--frente", required=True, type=float, help="m")
+    p.add_argument("--fondo", type=float, default=None, help="m (por omisión, superficie / frente)")
+    p.add_argument("--esquina", action="store_true", help="lote de esquina")
+    p.add_argument("--mezcla", default=None, help="dormitorios:m²:participación, p. ej. 1:55:40,2:85:45,3:115:15")
+    p.add_argument("--comparar", action="store_true", help="agrega las mezclas por omisión, lado a lado")
+    p.add_argument(
+        "--atlas-json",
+        type=Path,
+        default=Path("outputs/web/atlas-ejemplo.json"),
+        help="atlas.json de donde salen los precios del corredor (por omisión, el ejemplo sintético)",
+    )
+    p.add_argument("--precio-m2", default=None, help="USD/m² a mano por dormitorios, p. ej. 1:1650,2:1600")
+    p.add_argument("--costo-obra", type=float, default=residual_defecto("costo_obra_m2"), help="USD/m² construido")
+    p.add_argument("--absorcion", type=float, default=None, help="unidades por mes (por omisión, 1/30 de las unidades)")
+    p.add_argument("--meses-obra", type=int, default=residual_defecto("meses_obra"))
+    p.add_argument("--tasa", type=float, default=residual_defecto("tasa_exigida"), help="tasa exigida anual")
+    p.add_argument("--eficiencia", type=float, default=0.70, help="m² vendibles / m² construidos")
+    p.add_argument("--vendible-computable", type=float, default=0.90, help="m² vendibles / m² computables")
+    p.add_argument("--categoria-retiro", type=int, choices=[1, 2, 3], default=1)
+    p.add_argument("--ecosostenible", action="store_true", help="suma el incentivo ecosostenible al IA")
+    p.add_argument("--normativa", type=Path, default=Path("config/normativa"))
+    p.set_defaults(funcion=_lote)
     return parser
 
 
