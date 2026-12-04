@@ -103,8 +103,8 @@ menos tan completa como la que la escribió (primero «completa», después cant
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura y empuja el crudo al repo privado `atlas-del-suelo-crudo`; normaliza, lee el tipo de cambio, empuja `versiones_privadas` al crudo y las capas públicas al repo `atlas-del-suelo-datos` |
-| `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura solo si `atlas estado-hoy` dice `falta` o `incompleta`; normaliza y lee el tipo de cambio siempre |
+| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura y empuja el crudo al repo privado `atlas-del-suelo-crudo`; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
+| `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura solo si `atlas estado-hoy` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
 | `humo.yml` | a mano | Dos pedidos para saber si el runner llega a C21 sin desafío |
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
@@ -278,7 +278,20 @@ etiqueta del portal) pero no se agrupan en proyectos ni se dibujan como punto.
 - `bandera_moneda_dudosa`: el USD/m² cae fuera de 250–6.000 en la moneda declarada y dentro si se lee
   en la otra (un precio en dólares rotulado en bolivianos, o al revés).
 - `bandera_usd_m2_fuera_de_rango`: fuera de 250–6.000 sin esa explicación.
-- `apto_agregados`: tiene USD/m² y ninguna bandera. Solo esos entran en medianas y percentiles.
+- `bandera_salto_absurdo`: el aviso tuvo un cambio de precio en la misma moneda por más de ×5 o menos
+  de ×0,2 (ver abajo).
+- `apto_agregados`: tiene USD/m² y ninguna bandera. Solo esos entran en medianas y percentiles. Tras un
+  salto absurdo, el aviso sigue apto solo si el rango 250–6.000 confirma su precio actual (venta de algo
+  construido); si el rango no aplica (terreno, alquiler), queda fuera: no hay cómo saber cuál de los dos
+  precios es el bueno.
+
+**Salto absurdo.** Del 3 al 4-dic hubo 3 cambios de precio en la misma moneda con una mediana de
++97.000 % (un precio ×1.000 y su corrección): son errores de tipeo, no rebajas ni alzas. En
+`historial_precios`, un cambio con razón mayor que 5 o menor que 0,2 (`RAZON_SALTO_ABSURDO`) es el
+evento `salto_absurdo`, nunca `baja` ni `sube`; no cuenta en los cambios de precio que se publican (§20).
+`historial_precios.precio_plausible` dice si el USD/m² de cada versión cae en 250–6.000 (nulo si no es
+venta de algo construido), y en la oferta por mes una observación con USD/m² fuera de ese rango no
+entra aunque el aviso ya se haya corregido.
 
 Los umbrales salen de la distribución del 3-dic (constantes al principio de `derivar.py`).
 
@@ -297,23 +310,34 @@ cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual. S
 vuelve a aparecer, abre otro episodio y vuelve a `activo`. Con un solo día de datos (3-dic) todos los
 avisos están activos.
 
-## 13. Lectura de los títulos (`encabezados.py`, `lector.py`)
+## 13. Lectura de los títulos y de las fichas (`encabezados.py`, `lector.py`)
 
-Solo se lee el **título** (`encabezado`, en `versiones_privadas`): ni descripciones ni fichas, que
-obligarían a pedir una página por aviso. Primero reglas, después, solo para lo que las reglas no
-resuelven, un modelo de lenguaje.
+Se lee el **título** (`encabezado`, en `versiones_privadas`) de todos los avisos y, desde la etapa 4, la
+**descripción de la ficha** de los que la tienen (§19). Primero reglas sobre el título, después reglas
+sobre la descripción y, solo para lo que las reglas no resuelven, un modelo de lenguaje. Cada dato dice
+de dónde salió (`etapa_por`, `entrega_por`, `nombre_por`, `pisos_por`: `regla` = título, `ficha`,
+`modelo`), y el título manda sobre la ficha.
 
 **Reglas** (`VERSION_REGLAS`): dormitorios («2 dorm.», «3D», «dos suites», «monoambiente» → 0; «de 1 y
 2 dormitorios» no se adivina: `varias_tipologias`), etapa (preventa, en obra, a estrenar o entrega
 inmediata, usado; por prioridad), nombre (después de «edificio», «condominio», «torre»…, entre comillas,
 antes de una marca como «Tower» o «Residence», o un tramo del título separado por guiones o barras
-con palabras propias) y entrega (mes y año después de «entrega»). Un nombre que es un lugar del
-portal (zona, municipio, departamento) no cuenta como nombre de edificio. El 3-dic, de 314
+con palabras propias), entrega (mes y año después de «entrega») y pisos del edificio («edificio de 18
+pisos», de 4 a 60; «casa de 2 plantas» habla de la unidad). Un nombre que es un lugar del portal (zona,
+municipio, departamento) no cuenta como nombre de edificio.
+
+**Reglas sobre la descripción** (`leer_descripcion`): etapa, entrega, pisos y nombre, no dormitorios (una
+descripción suele hablar de varias unidades). El nombre se busca línea por línea, solo con las formas
+fuertes (palabra de edificio, comillas, marca) y con mayúscula inicial en cada palabra: en un texto
+largo, «el proyecto que combina diseño» no es un nombre. Los niveles construidos que trae la ficha
+mandan sobre los pisos leídos en su texto. El 3-dic, de 314
 departamentos en venta rotulados Equipetrol, la regla coincidió con el portal en 96 de 100 donde los
 dos tenían dormitorios; en Norte, 187 de 190.
 
-**Qué va al modelo.** Los candidatos a proyecto (venta de departamento o casa en condominio) con
-título cuyo nombre o dormitorios no resolvió la regla. Cuando la regla leyó algo, eso queda: el
+**Qué va al modelo.** Los candidatos a proyecto (venta de departamento o casa en condominio) cuyo
+nombre o dormitorios no resolvieron las reglas (del título ni de la descripción). Si hay ficha, va el
+título con la descripción recortada a 1.500 caracteres («Título: …», «Descripción: …»), con la misma caché
+(otra clave, porque el texto cambia) y el mismo tope. Cuando la regla leyó algo, eso queda: el
 modelo solo completa lo que falta. Se ordenan por prioridad (primero lo que cae en un corredor,
 después lo activo) y se cortan con un **tope de llamadas por corrida** (`--tope-llamadas`, 10 por
 omisión, de a 20 títulos). Lo que queda afuera sale con `lectura_pendiente = true` y se lee en la
@@ -419,5 +443,98 @@ ocultan, como en `oferta_corredor_mes`.
 
 ## 18. Lo que no hace todavía
 
-Publicar las derivadas (Release y página), la ficha imprimible, lote y normativa, y correr `derivar`
-en el workflow diario: etapa 4.
+Publicar (la variable `PUBLICAR_WEB` no existe todavía y el repo de datos es privado), la página del
+sitio con la ficha imprimible, una lista de exclusión para los retiros (hoy se hacen a mano, ver
+`FUENTES.md`), lote y normativa.
+
+## 19. Fichas (`fichas.py`, `atlas fichas`)
+
+El listado no trae descripción. Para leer etapa, entrega y nombre en los avisos cuyo título no los dice
+se pide la **ficha** de cada aviso, con un tope por día.
+
+**Lo comprobado el 2026-12-04** con 5 pedidos (2 al `robots.txt` y 3 a fichas), espaciados 2,5 s y sin
+desafío de Cloudflare:
+
+| Hecho | Cómo se vio |
+|---|---|
+| La ficha que ve una persona (`/propiedad/{id}_{slug}`) arma sus datos con JavaScript, pero la misma ruta con `?json=true` responde `application/json` con los datos, como el listado | Ficha de un departamento en venta |
+| `robots.txt` permite `/propiedad/` (también con la consulta) | Leído con el lector propio (§2) |
+| El aviso se busca por el número: el slug no importa | Un id viejo con un slug inventado devolvió su ficha (`status: cancelada`, `enInternet: false`) |
+| `entity` trae `descripcion` (unos 500 caracteres, con saltos de línea, a veces con la calle y el precio), `edad` (año de construcción), `pisoEnQueSeEncuentra`, `nivelesConstruidos`, `numeroElevadores`, `idDesarrollo` (vacío en lo visto), `status` y `amenities` (amenidades marcadas) | Dos fichas, una en preventa con la entrega anunciada (mes y año) en la descripción |
+| La respuesta trae **muchos datos personales** del asesor y de la oficina (nombre, teléfonos, correos, WhatsApp, foto, dirección) y una clave de reCAPTCHA del formulario de contacto | Las mismas fichas |
+
+Lo que **se supone**: que la ficha de un aviso retirado responde igual que la de uno cancelado (o 404,
+que se cuenta como «ya no está»), y que `nivelesConstruidos` son los pisos del edificio.
+
+**Qué se guarda.** Lista blanca (`CAMPOS_ENTIDAD`, `AMENIDADES`): id, fecha, estado del aviso en el
+portal, la descripción sin teléfonos, correos ni enlaces (una línea por renglón, hasta 4.000
+caracteres), año de construcción, piso, niveles del edificio, ascensores, estacionamientos, id de
+desarrollo y amenidades. Nada del asesor ni de la oficina, ni fotos ni planos. Va a la **capa
+privada**, en el repo del crudo: `fichas/portal=c21/fecha=AAAA-MM-DD/fichas.jsonl.zst`. `atlas fichas`
+se niega a escribirla dentro de la carpeta de datos.
+
+**Qué fichas se piden.** Avisos de venta de departamento o casa en condominio, vistos en el último día
+capturado, dentro de un corredor (con la misma regla de coordenada útil que las derivadas, §11 y §15) y
+**nuevos o con cambio de contenido** (sin ficha, o con una versión posterior a su última ficha).
+Prioridad: primero los que nunca tuvieron ficha, después los de título sin nombre o sin etapa, los
+cambios más recientes y por id. **Tope diario** (`--tope`, 150): cuenta las fichas ya guardadas ese día,
+así que la repesca no pide de más. Al menos 3 s entre pedidos (`--pausa` no acepta menos). Un desafío,
+un 403 o un `robots.txt` que prohíbe detienen la corrida (estado `bloqueada`); tres errores seguidos la
+detienen (`error`). Lo leído hasta ahí se guarda siempre. Solo se imprimen conteos.
+
+**Relleno del 4-dic** (local, con el tope por omisión): 1.160 pendientes antes de corregir la regla del
+corredor; 150 pedidas en unos 8 minutos, 149 guardadas, una que ya no estaba. Quedan 992 (Zona Norte
+576, Equipetrol 322, Urubó 94): con 150 por día, **unos 7 días más** para cubrir los tres corredores,
+más los pocos avisos nuevos o cambiados de cada día. En los 149 avisos con ficha, comparado con leer
+solo el título:
+
+| | Solo título | Título y ficha |
+|---|---|---|
+| Etapa | 18 | 33 |
+| Entrega anunciada (mes/año) | 0 | 19 |
+| Nombre del edificio | 34 | 77 |
+| En un proyecto | 34 | 66 |
+| Pisos del edificio | 0 | 47 |
+
+Lo que la ficha no resuelve sigue en el modelo de lenguaje, que hoy es el simulado (sin clave).
+
+## 20. Exportación para el sitio (`web.py`, `atlas exportar-web`)
+
+`atlas exportar-web --duckdb <base> --salida <atlas.json> [--config config/] [--anterior <atlas.json>]`
+escribe el JSON que lee la página `/proyectos/atlas/` del sitio. El contrato (versión 1) es el modelo
+Pydantic `AtlasWeb`; el JSON se valida antes de escribirse y el mismo esquema está en
+`docs/atlas-web.schema.json` (`--esquema <ruta>` lo regenera; una prueba comprueba que coinciden). Los
+cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-dic.
+
+- **Solo columnas públicas**, sirva la base local o la pública: nada de títulos, calles, descripciones,
+  nombres de oficinas ni coordenadas exactas. La ubicación de un proyecto es el **centro de su celda H3
+  de resolución 9**, a 4 decimales. El enlace a la ficha pierde del slug las secuencias de 7 o más
+  dígitos (un teléfono en el título).
+- `proyectos`: los de un corredor, con su id de la base (`p-` + hash del nombre y de la celda de
+  resolución 8 del primer aviso: estable mientras el grupo no cambie), etapa y entrega con su fuente
+  (`titulo`, `ficha`, `registro`, `modelo`), unidades anunciadas y disponibles, cuántas oficinas
+  publican y la mediana de USD/m² (nula con menos de 5 precios).
+- `unidades`: departamentos en venta activos dentro de un corredor, para los comparables. La etapa es
+  la del aviso o, si no la dice, la del proyecto.
+- `oferta_corredor`: por corredor y mes, n, p10/mediana/p90 de USD/m² y la mezcla por dormitorios y por
+  etapa; con n < 5 todo eso es nulo.
+- `cambios`: los últimos 60 días, más recientes primero, como mucho 200: `nuevo_proyecto` (primera vez
+  visto después del primer día de captura), `cambio_precio` (solo `baja` o `sube` con precio
+  plausible: nunca un salto absurdo), `deja_de_verse` (todos sus avisos retirados; no es una venta) y
+  `entrega_reprogramada` (la entrega cambió respecto del `atlas.json` anterior, `--anterior`; un
+  ejemplo nunca sirve de anterior).
+- `calidad`: unidades sin proyecto, sin dormitorios y sin etapa, proyectos con entrega, coordenadas
+  sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
+
+`--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
+(sílabas al azar), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
+enlaces. Está en `outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
+
+## 21. Publicación (apagada)
+
+En `diario.yml`, si la variable de repo `PUBLICAR_WEB` vale `true`, después de empujar los datos se
+deriva la base en el disco del runner (`$RUNNER_TEMP`: lleva columnas privadas y nunca sale de ahí), se
+exporta `atlas.json` contra el anterior y se empuja a `web/atlas.json` del **repo de datos** (privado
+por ahora). Nunca se sube como artefacto ni como Release: en un repo público serían públicos (una
+prueba lo comprueba en todos los workflows). La caché del lector vive en el runner y se pierde: mientras
+el lector sea el simulado no importa; con una clave de LLM habrá que guardarla en el crudo.

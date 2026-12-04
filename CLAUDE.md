@@ -37,6 +37,16 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 - Coordenada exacta, calle, título libre, precio oculto y nombre de oficina van solo en
   `versiones_privadas`, que se escribe en el repo del crudo (`--privado`), **nunca** en el de datos.
   Ninguna capa del repo de datos lleva esas columnas (ver `docs/metodo.md` §8).
+- La descripción de las fichas (`atlas fichas`) va solo a `fichas/` del repo del crudo, con su propia
+  lista blanca (`CAMPOS_ENTIDAD`, `AMENIDADES` en `src/atlas/fichas.py`): la ficha trae nombre, teléfonos,
+  correos y foto del asesor y de la oficina, y nada de eso pasa. Tope diario y ≥ 3 s entre pedidos; no
+  se piden `/ft/`, `/ds/`, `/pdf/` ni `/fichaTecnica` (`docs/metodo.md` §19).
+- `atlas.json` (`atlas exportar-web`, `src/atlas/web.py`) es público: contrato versión 1 en el modelo
+  `AtlasWeb`, que solo puede **agregar** claves. Si cambia, regenerar el esquema con
+  `atlas exportar-web --esquema docs/atlas-web.schema.json` y el ejemplo con
+  `atlas exportar-web --ejemplo --salida outputs/web/atlas-ejemplo.json` (las pruebas comparan los dos).
+  El `atlas.json` real nunca va a un commit de este repo; se publica solo si la variable de repo
+  `PUBLICAR_WEB` vale `true`, al repo de datos, nunca como artefacto ni Release.
 - Para mirar el crudo a mano en Windows, `python -X utf8`: sin eso la consola muestra «ó» como «�».
 - Método y criterios de completitud: `docs/metodo.md`.
 - Extras: `pip install -e .` es la captura; `.[derivar]` agrega DuckDB, `.[llm]` el SDK de Anthropic,
@@ -44,6 +54,11 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
   (`conftest.py` borra `ANTHROPIC_API_KEY`): el lector por omisión es el simulado.
 - La base local de `atlas derivar` (sin `--publico`) lleva columnas privadas: nunca va a un commit, a
   `tests/` ni a una captura commiteada. Fixtures de derivadas: `tests/datos_falsos.py`.
+
+## Comandos
+
+`humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas` (solo con el extra base),
+`derivar`, `corredores-borrador` y `exportar-web` (con el extra `derivar`). Ver el README.
 
 ## Esquema de `datos.duckdb` (`atlas derivar`, `VERSION_ESQUEMA = 1`)
 

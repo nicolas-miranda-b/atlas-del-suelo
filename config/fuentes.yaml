@@ -28,7 +28,10 @@ fuentes:
       Detrás de Cloudflare; sin desafío con pocos pedidos espaciados (2026-12-03). El robots.txt
       declara Content-Signal search=yes, ai-train=no, use=reference: no se entrena ningún modelo
       con estos datos. Tope de 15 páginas de 100 avisos por consulta: la captura parte por
-      departamento y por tipo de inmueble (ver docs/metodo.md).
+      departamento y por tipo de inmueble (ver docs/metodo.md). Fichas (2026-12-04): la ruta
+      /propiedad/{id}_{slug}?json=true devuelve la ficha como JSON; se piden con tope diario solo
+      las de avisos nuevos o cambiados en un corredor, y la descripción queda en privado
+      (docs/metodo.md §19). Qué se lee y qué se publica: FUENTES.md.
 
   - id: remax
     nombre: RE/MAX Bolivia
