@@ -130,6 +130,58 @@ def test_banderas_de_moneda_y_terreno(tmp_path: Path) -> None:
     assert [filas[i]["apto_agregados"] for i in "1234"] == [False, False, False, True]
 
 
+def test_salto_absurdo_no_es_rebaja_ni_alza(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.tipo_cambio({D[0]: 10.0})
+    # Un error de tipeo (tres ceros de más) y su corrección; después, una rebaja de verdad.
+    escenario.dia(D[0], [{"id": 1, "precio": 80_000.0}])
+    escenario.dia(D[1], [{"id": 1, "precio": 80_000_000.0}])
+    escenario.dia(D[2], [{"id": 1, "precio": 80_000.0}])
+    escenario.dia(D[3], [{"id": 1, "precio": 76_000.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    historial = _consulta(salida, "select * from historial_precios where id_aviso = '1' order by fecha")
+    assert [h["evento"] for h in historial] == ["primero", "salto_absurdo", "salto_absurdo", "baja"]
+    assert [h["precio_plausible"] for h in historial] == [True, False, True, True]
+    aviso = _aviso(salida, "1")
+    # El precio actual es plausible: el aviso sigue en los agregados, con la bandera a la vista.
+    assert (aviso["bandera_salto_absurdo"], aviso["apto_agregados"]) == (True, True)
+
+
+def test_salto_absurdo_sin_rango_queda_fuera_de_los_agregados(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    terreno = {"id": 1, "tipo": "terreno", "tipo_portal": "terreno", "precio": 50_000.0, "m2_terreno": 400.0}
+    escenario.dia(D[0], [terreno, {"id": 2, "operacion": "alquiler", "precio": 500.0}])
+    escenario.dia(D[1], [{**terreno, "precio": 50_000_000.0}, {"id": 2, "operacion": "alquiler", "precio": 50.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    filas = {f["id_aviso"]: f for f in _consulta(salida, "select * from avisos_actuales")}
+    # Sin un rango que diga cuál de los dos precios es el bueno, el aviso no entra en las medianas.
+    for id_aviso in "12":
+        assert (filas[id_aviso]["bandera_salto_absurdo"], filas[id_aviso]["apto_agregados"]) == (True, False)
+    eventos = _consulta(salida, "select evento from historial_precios where fecha = '2026-12-02'")
+    assert sorted(e["evento"] for e in eventos) == ["salto_absurdo", "salto_absurdo"]
+
+
+def test_la_version_implausible_no_entra_en_la_oferta_del_mes(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.corredor("alfa")
+    noviembre, diciembre = date(2026, 11, 30), date(2026, 12, 1)
+    normales = [{"id": i, "precio": 70_000.0 + 1000 * i} for i in range(5)]
+    # El aviso 9 se vio en noviembre con un precio absurdo y se corrigió en diciembre.
+    escenario.dia(noviembre, [*normales, {"id": 9, "precio": 75_000_000.0}])
+    escenario.dia(diciembre, [*normales, {"id": 9, "precio": 75_000.0}])
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    filas = _consulta(
+        salida,
+        "select mes, n_avisos, n, usd_m2_p90 from oferta_corredor_mes "
+        "where tipo = 'departamento' and dormitorios = 'todos' and etapa = 'todas' order by mes",
+    )
+    assert [(f["mes"], f["n_avisos"], f["n"]) for f in filas] == [("2026-11", 6, 5), ("2026-12", 6, 6)]
+    assert filas[0]["usd_m2_p90"] < 6000
+
+
 def test_coordenada_compartida_por_tres_oficinas_es_sospechosa(tmp_path: Path) -> None:
     escenario = Escenario(tmp_path)
     escenario.dia(D[0], [{"id": i, "id_oficina": str(i), "norte_m": 500.0} for i in (1, 2, 3)] + [{"id": 4}])

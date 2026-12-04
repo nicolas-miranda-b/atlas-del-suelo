@@ -61,7 +61,7 @@ existen en la versión `--publico`.
 | Precio | `precio`, `moneda`, `precio_oculto`, `fecha_tc`, `bob_por_usd`, `precio_usd`, `usd_m2` |
 | Dormitorios | `dormitorios_portal`, `dormitorios` (corregido; 0 = monoambiente), `categoria_dormitorios` (`mono`, `1`, `2`, `3`, `4+`), `dormitorios_por` (`regla`, `portal`, `modelo`), `varias_tipologias` |
 | Título | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `nombre_por`, `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
-| Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `apto_agregados` |
+| Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `bandera_salto_absurdo`, `apto_agregados` |
 | Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `separado_por_registro`) |
 | *(privada)* | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
 
@@ -69,8 +69,9 @@ existen en la versión `--publico`.
 `fecha_retiro`. Un episodio se corta tras 3 corridas completas sin ver el aviso.
 
 **`historial_precios`**: `portal`, `id_aviso`, `fecha`, `precio`, `moneda`, `precio_anterior`,
-`moneda_anterior`, `evento` (`primero`, `baja`, `sube`, `cambio_moneda`, `oculto`, `visible`),
-`variacion_pct`, `bob_por_usd`, `precio_usd`.
+`moneda_anterior`, `evento` (`primero`, `baja`, `sube`, `salto_absurdo`, `cambio_moneda`, `oculto`,
+`visible`), `variacion_pct`, `bob_por_usd`, `precio_usd`, `usd_m2`, `precio_plausible` (USD/m² en 250–6.000;
+nulo si no es venta de algo construido).
 
 **`proyectos`** (clave `id_proyecto`: `p-…` automático, `r-<id>` del registro): `nombre`,
 `nombre_norm`, `origen` (`automatico`, `registro`), `corredor`, `etapa`, `etapa_fuente`, `etapa_url`,

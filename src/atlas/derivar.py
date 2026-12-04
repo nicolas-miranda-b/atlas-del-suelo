@@ -8,7 +8,8 @@ Lee ``avistamientos/``, ``versiones/``, ``corridas/`` y ``tipo_cambio/`` de la c
   que se vio, USD/m², dormitorios corregidos (monoambiente = ``mono``), lo leído del título, banderas
   de calidad, corredor y proyecto;
 * ``episodios``: tramos de presencia de cada aviso (se corta tras 3 corridas completas sin verlo);
-* ``historial_precios``: cada cambio de precio o de moneda, en la moneda del aviso;
+* ``historial_precios``: cada cambio de precio o de moneda, en la moneda del aviso; un salto de precio
+  en la misma moneda mayor que ×5 (o menor que ×0,2) es ``salto_absurdo``, no una rebaja ni un alza;
 * ``proyectos`` y ``unidades_proyecto``: la agrupación de :mod:`atlas.proyectos`;
 * ``oferta_corredor_mes``: n, mediana y p10/p90 de USD/m² por corredor, mes, operación y tipo, con la
   mezcla por dormitorios y por etapa; con n < 5 las cifras se ocultan;
@@ -47,6 +48,9 @@ N_MINIMO = 5
 USD_M2_MIN, USD_M2_MAX = 250.0, 6000.0
 #: Un terreno en venta por menos de esto casi siempre publica el precio por m².
 TERRENO_PRECIO_MINIMO_USD = 5000.0
+#: Un cambio de precio en la misma moneda por más de ×5 (o menos de ×0,2) es un error de tipeo o su
+#: corrección, no una rebaja ni un alza (el 4-dic-2026: tres saltos, mediana +97.000 %).
+RAZON_SALTO_ABSURDO = 5.0
 #: Coordenada compartida por al menos tantas oficinas: centroide, no edificio.
 OFICINAS_CENTROIDE = 3
 
@@ -125,6 +129,7 @@ ESQUEMA_AVISOS = pa.schema(
         ("bandera_moneda_dudosa", pa.bool_()),
         ("bandera_terreno_usd_m2", pa.bool_()),
         ("bandera_usd_m2_fuera_de_rango", pa.bool_()),
+        ("bandera_salto_absurdo", pa.bool_()),
         ("apto_agregados", pa.bool_()),
         ("id_proyecto", pa.string()),
         ("motivo_union", pa.string()),
@@ -478,6 +483,25 @@ def _banderas(fila: dict[str, Any]) -> None:
         fila["bandera_usd_m2_fuera_de_rango"] = not fila["bandera_moneda_dudosa"]
 
 
+def rango_aplica(fila: dict[str, Any]) -> bool:
+    """Si el rango plausible de USD/m² (250–6.000) dice algo de este aviso: venta de algo construido con m²."""
+    return bool(
+        fila["operacion"] == "venta"
+        and fila["tipo"] in TIPOS_CONSTRUIDOS
+        and fila["usd_m2"] is not None
+        and fila["m2_base"]
+    )
+
+
+def apto_agregados(fila: dict[str, Any]) -> bool:
+    """Tiene USD/m² y ninguna bandera. Tras un salto absurdo, solo si el rango confirma el precio actual."""
+    if fila["usd_m2"] is None:
+        return False
+    if fila["bandera_moneda_dudosa"] or fila["bandera_terreno_usd_m2"] or fila["bandera_usd_m2_fuera_de_rango"]:
+        return False
+    return not (fila["bandera_salto_absurdo"] and not rango_aplica(fila))
+
+
 def _coordenadas(filas: list[dict[str, Any]]) -> None:
     """Banderas de coordenada que dependen de los demás avisos (centroides compartidos)."""
     oficinas: dict[tuple[float, float], set[str]] = defaultdict(set)
@@ -577,6 +601,13 @@ def derivar(
     lista_corredores = corredores.cargar(config / "corredores.geojson")
     registro = proyectos.cargar_registro(config / "proyectos.yaml")
 
+    historial = _historial_precios(con)
+    saltos = {
+        (f["portal"], f["id_aviso"])
+        for f in historial.select(["portal", "id_aviso", "evento"]).to_pylist()
+        if f["evento"] == "salto_absurdo"
+    }
+
     # Ciclo, superficie, USD/m², reglas sobre el título.
     reglas: dict[tuple[str, str], encabezados.LecturaReglas] = {}
     # Zonas, barrios y ciudades del propio portal: un «nombre» que es un lugar no es un edificio.
@@ -612,12 +643,8 @@ def derivar(
             zona=fila["zona"],
         )
         _banderas(fila)
-        fila["apto_agregados"] = (
-            fila["usd_m2"] is not None
-            and not fila["bandera_moneda_dudosa"]
-            and not fila["bandera_terreno_usd_m2"]
-            and not fila["bandera_usd_m2_fuera_de_rango"]
-        )
+        fila["bandera_salto_absurdo"] = (fila["portal"], fila["id_aviso"]) in saltos
+        fila["apto_agregados"] = apto_agregados(fila)
 
     # Lo que las reglas no resuelven va al lector de modelo (con caché y tope).
     pendientes: list[tuple[dict[str, Any], str]] = []
@@ -737,7 +764,7 @@ def derivar(
         ),
     }
     con.register("_avisos", tablas["avisos_actuales"])
-    tablas["historial_precios"] = _historial_precios(con)
+    tablas["historial_precios"] = historial
     tablas["oferta_corredor_mes"] = _oferta_corredor_mes(con)
     resumen.oferta_filas = tablas["oferta_corredor_mes"].num_rows
     ultima = max((d for d in ultima_completa.values() if d), default=None)
@@ -769,12 +796,22 @@ def derivar(
     return resumen
 
 
+def _lista_sql(valores: Iterable[str]) -> str:
+    return ", ".join(f"'{v}'" for v in sorted(valores))
+
+
 def _historial_precios(con: duckdb.DuckDBPyConnection) -> pa.Table:
-    """Cada cambio de precio o de moneda de cada aviso (y el primero), con el USD del día."""
+    """Cada cambio de precio o de moneda de cada aviso (y el primero), con el USD del día.
+
+    Un cambio en la misma moneda con razón mayor que :data:`RAZON_SALTO_ABSURDO` (o menor que su
+    inversa) es ``salto_absurdo``: no cuenta como ``baja`` ni ``sube``. ``precio_plausible`` dice si el
+    USD/m² de esa versión cae en 250–6.000 (solo venta de algo construido; si no, nulo).
+    """
     return con.sql(
-        """
+        f"""
         with v as (
-            select portal, id_aviso, fecha, precio, moneda,
+            select portal, id_aviso, fecha, precio, moneda, operacion, tipo,
+                   case when tipo in ({_lista_sql(TIPOS_SUELO)}) then m2_terreno else m2_construidos end as m2_base,
                    lag(precio) over w as precio_anterior,
                    lag(moneda) over w as moneda_anterior,
                    row_number() over w as n
@@ -784,25 +821,37 @@ def _historial_precios(con: duckdb.DuckDBPyConnection) -> pa.Table:
         cambios as (
             select * from v
             where n = 1 or precio is distinct from precio_anterior or moneda is distinct from moneda_anterior
+        ),
+        conusd as (
+            select c.*, t.bob_por_usd,
+                   case when c.moneda = 'USD' then c.precio
+                        when c.moneda = 'BOB' then round(c.precio / t.bob_por_usd, 2) end as precio_usd
+            from cambios c
+            asof left join tc t on c.fecha >= t.fecha
         )
-        select c.portal, c.id_aviso, c.fecha,
-               c.precio, c.moneda, c.precio_anterior, c.moneda_anterior,
+        select portal, id_aviso, fecha,
+               precio, moneda, precio_anterior, moneda_anterior,
                case
-                   when c.n = 1 then 'primero'
-                   when c.precio is null then 'oculto'
-                   when c.moneda is distinct from c.moneda_anterior then 'cambio_moneda'
-                   when c.precio_anterior is null then 'visible'
-                   when c.precio < c.precio_anterior then 'baja'
+                   when n = 1 then 'primero'
+                   when precio is null then 'oculto'
+                   when moneda is distinct from moneda_anterior then 'cambio_moneda'
+                   when precio_anterior is null then 'visible'
+                   when precio_anterior > 0 and (precio / precio_anterior > {RAZON_SALTO_ABSURDO}
+                                                 or precio / precio_anterior < {1 / RAZON_SALTO_ABSURDO})
+                        then 'salto_absurdo'
+                   when precio < precio_anterior then 'baja'
                    else 'sube'
                end as evento,
-               case when c.moneda = c.moneda_anterior and c.precio_anterior > 0
-                    then round((c.precio / c.precio_anterior - 1) * 100, 2) end as variacion_pct,
-               t.bob_por_usd,
-               case when c.moneda = 'USD' then c.precio
-                    when c.moneda = 'BOB' then round(c.precio / t.bob_por_usd, 2) end as precio_usd
-        from cambios c
-        asof left join tc t on c.fecha >= t.fecha
-        order by c.portal, c.id_aviso, c.fecha
+               case when moneda = moneda_anterior and precio_anterior > 0
+                    then round((precio / precio_anterior - 1) * 100, 2) end as variacion_pct,
+               bob_por_usd,
+               precio_usd,
+               case when m2_base > 0 then round(precio_usd / m2_base, 2) end as usd_m2,
+               case when operacion = 'venta' and tipo in ({_lista_sql(TIPOS_CONSTRUIDOS)}) and m2_base > 0
+                         and precio_usd is not null
+                    then precio_usd / m2_base between {USD_M2_MIN} and {USD_M2_MAX} end as precio_plausible
+        from conusd
+        order by portal, id_aviso, fecha
         """
     ).to_arrow_table()
 
@@ -833,7 +882,12 @@ def _oferta_corredor_mes(con: duckdb.DuckDBPyConnection) -> pa.Table:
             where a.corredor is not null and a.operacion is not null
         ),
         conusd as (
-            select *, case when apto and m2_base > 0 then precio_usd / m2_base end as usd_m2 from base
+            -- La observación del mes con un precio implausible (un error de tipeo ya corregido) no entra.
+            select *, case when apto and m2_base > 0
+                                and (not (operacion = 'venta' and tipo in ({_lista_sql(TIPOS_CONSTRUIDOS)}))
+                                     or precio_usd / m2_base between {USD_M2_MIN} and {USD_M2_MAX})
+                           then precio_usd / m2_base end as usd_m2
+            from base
         ),
         agregado as (
             select corredor, mes, operacion, tipo,
