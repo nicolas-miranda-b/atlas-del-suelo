@@ -185,6 +185,29 @@ def _corredores_borrador(args: argparse.Namespace) -> int:
     return 0
 
 
+def _exportar_web(args: argparse.Namespace) -> int:
+    from atlas import web
+
+    if args.esquema is not None:
+        args.esquema.parent.mkdir(parents=True, exist_ok=True)
+        args.esquema.write_bytes(web.texto_esquema().encode("utf-8"))
+        print(f"Esquema escrito en {args.esquema}")
+    if args.salida is None:
+        return 0 if args.esquema is not None else 2
+    lista = corredores.cargar(args.config / "corredores.geojson")
+    if args.ejemplo:
+        datos = web.ejemplo(lista)
+    elif args.duckdb is None:
+        print("exportar-web: falta --duckdb (o --ejemplo)", file=sys.stderr)
+        return 2
+    else:
+        datos = web.exportar(args.duckdb, lista, anterior=web.leer_anterior(args.anterior))
+    texto = web.resumen(datos, web.escribir(args.salida, datos))
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
 def construir_parser() -> argparse.ArgumentParser:
     """El parser de la línea de comandos."""
     parser = argparse.ArgumentParser(prog="atlas", description="Atlas del Suelo: captura de avisos inmobiliarios.")
@@ -276,6 +299,17 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--salida", type=Path, default=Path("config/corredores.geojson"))
     p.add_argument("--departamento", default="Santa Cruz")
     p.set_defaults(funcion=_corredores_borrador)
+
+    p = sub.add_parser("exportar-web", help="atlas.json público para la página del sitio (contrato versión 1)")
+    p.add_argument("--duckdb", type=Path, default=None, help="base de atlas derivar (local o pública)")
+    p.add_argument("--salida", type=Path, default=None, help="archivo atlas.json (se reemplaza entero)")
+    p.add_argument("--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson")
+    p.add_argument(
+        "--anterior", type=Path, default=None, help="atlas.json de la corrida anterior (para la entrega reprogramada)"
+    )
+    p.add_argument("--ejemplo", action="store_true", help="un atlas.json sintético, con datos inventados")
+    p.add_argument("--esquema", type=Path, default=None, help="escribe el JSON Schema del contrato en esta ruta")
+    p.set_defaults(funcion=_exportar_web)
     return parser
 
 

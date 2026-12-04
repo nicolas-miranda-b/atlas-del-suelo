@@ -1,0 +1,724 @@
+{
+  "$defs": {
+    "CalidadWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "coordenadas_sospechosas_excluidas": {
+          "minimum": 0,
+          "title": "Coordenadas Sospechosas Excluidas",
+          "type": "integer"
+        },
+        "proyectos_con_entrega": {
+          "minimum": 0,
+          "title": "Proyectos Con Entrega",
+          "type": "integer"
+        },
+        "saltos_absurdos_excluidos": {
+          "minimum": 0,
+          "title": "Saltos Absurdos Excluidos",
+          "type": "integer"
+        },
+        "unidades_con_ficha": {
+          "minimum": 0,
+          "title": "Unidades Con Ficha",
+          "type": "integer"
+        },
+        "unidades_sin_dormitorios": {
+          "minimum": 0,
+          "title": "Unidades Sin Dormitorios",
+          "type": "integer"
+        },
+        "unidades_sin_etapa": {
+          "minimum": 0,
+          "title": "Unidades Sin Etapa",
+          "type": "integer"
+        },
+        "unidades_sin_proyecto": {
+          "minimum": 0,
+          "title": "Unidades Sin Proyecto",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unidades_sin_proyecto",
+        "unidades_sin_dormitorios",
+        "unidades_sin_etapa",
+        "proyectos_con_entrega",
+        "coordenadas_sospechosas_excluidas",
+        "unidades_con_ficha",
+        "saltos_absurdos_excluidos"
+      ],
+      "title": "CalidadWeb",
+      "type": "object"
+    },
+    "CambioWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "c": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "C"
+        },
+        "detalle": {
+          "title": "Detalle",
+          "type": "string"
+        },
+        "fecha": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Fecha",
+          "type": "string"
+        },
+        "p": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P"
+        },
+        "tipo": {
+          "enum": [
+            "nuevo_proyecto",
+            "cambio_precio",
+            "entrega_reprogramada",
+            "deja_de_verse"
+          ],
+          "title": "Tipo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fecha",
+        "tipo",
+        "p",
+        "c",
+        "detalle"
+      ],
+      "title": "CambioWeb",
+      "type": "object"
+    },
+    "CorredorWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "anillo": {
+          "description": "[lon, lat], 4 decimales, cerrado",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 4,
+          "title": "Anillo",
+          "type": "array"
+        },
+        "estado": {
+          "enum": [
+            "borrador",
+            "revisado"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "estado",
+        "anillo"
+      ],
+      "title": "CorredorWeb",
+      "type": "object"
+    },
+    "EntregaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "anio": {
+          "maximum": 2045,
+          "minimum": 2000,
+          "title": "Anio",
+          "type": "integer"
+        },
+        "fuente": {
+          "enum": [
+            "titulo",
+            "ficha",
+            "registro",
+            "modelo"
+          ],
+          "title": "Fuente",
+          "type": "string"
+        },
+        "mes": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mes"
+        }
+      },
+      "required": [
+        "anio",
+        "mes",
+        "fuente"
+      ],
+      "title": "EntregaWeb",
+      "type": "object"
+    },
+    "OfertaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "c": {
+          "title": "C",
+          "type": "string"
+        },
+        "etapa": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "propertyNames": {
+                "enum": [
+                  "preventa",
+                  "en_obra",
+                  "a_estrenar",
+                  "usado",
+                  "sd"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Etapa"
+        },
+        "mes": {
+          "pattern": "^\\d{4}-\\d{2}$",
+          "title": "Mes",
+          "type": "string"
+        },
+        "mezcla": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "propertyNames": {
+                "enum": [
+                  "0",
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "sd"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mezcla"
+        },
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "um2_p10": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Um2 P10"
+        },
+        "um2_p50": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Um2 P50"
+        },
+        "um2_p90": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Um2 P90"
+        }
+      },
+      "required": [
+        "c",
+        "mes",
+        "n",
+        "um2_p50",
+        "um2_p10",
+        "um2_p90",
+        "mezcla",
+        "etapa"
+      ],
+      "title": "OfertaWeb",
+      "type": "object"
+    },
+    "ProyectoWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "corredor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Corredor"
+        },
+        "entrega": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntregaWeb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "etapa": {
+          "anyOf": [
+            {
+              "enum": [
+                "preventa",
+                "en_obra",
+                "a_estrenar",
+                "usado"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Etapa"
+        },
+        "etapa_fuente": {
+          "anyOf": [
+            {
+              "enum": [
+                "titulo",
+                "ficha",
+                "registro",
+                "modelo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Etapa Fuente"
+        },
+        "h3": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "celda H3 de resolución 9",
+          "title": "H3"
+        },
+        "id": {
+          "pattern": "^[pr]-[a-z0-9-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "lat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lat"
+        },
+        "lon": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "centro de la celda H3, 4 decimales",
+          "title": "Lon"
+        },
+        "nombre": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nombre"
+        },
+        "oficinas": {
+          "minimum": 0,
+          "title": "Oficinas",
+          "type": "integer"
+        },
+        "primera_vez": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Primera Vez",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "boolean"
+        },
+        "ultima_vez": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Ultima Vez",
+          "type": "string"
+        },
+        "unidades_anunciadas": {
+          "minimum": 0,
+          "title": "Unidades Anunciadas",
+          "type": "integer"
+        },
+        "unidades_disponibles": {
+          "minimum": 0,
+          "title": "Unidades Disponibles",
+          "type": "integer"
+        },
+        "usd_m2_mediana": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null si n < 5",
+          "title": "Usd M2 Mediana"
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "corredor",
+        "h3",
+        "lon",
+        "lat",
+        "etapa",
+        "etapa_fuente",
+        "entrega",
+        "unidades_anunciadas",
+        "unidades_disponibles",
+        "oficinas",
+        "primera_vez",
+        "ultima_vez",
+        "usd_m2_mediana",
+        "revision"
+      ],
+      "title": "ProyectoWeb",
+      "type": "object"
+    },
+    "TipoCambioWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "fecha": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Fecha",
+          "type": "string"
+        },
+        "fuente": {
+          "title": "Fuente",
+          "type": "string"
+        },
+        "valor": {
+          "exclusiveMinimum": 0,
+          "title": "Valor",
+          "type": "number"
+        }
+      },
+      "required": [
+        "valor",
+        "fecha",
+        "fuente"
+      ],
+      "title": "TipoCambioWeb",
+      "type": "object"
+    },
+    "UnidadWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "c": {
+          "title": "C",
+          "type": "string"
+        },
+        "d": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "dormitorios; 0 = monoambiente",
+          "title": "D"
+        },
+        "e": {
+          "anyOf": [
+            {
+              "enum": [
+                "preventa",
+                "en_obra",
+                "a_estrenar",
+                "usado"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "E"
+        },
+        "fa": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fa"
+        },
+        "m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "M2"
+        },
+        "p": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "id de proyecto o null (sin asignar)",
+          "title": "P"
+        },
+        "um2": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "USD/m²; null si no es plausible",
+          "title": "Um2"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        },
+        "usd": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Usd"
+        }
+      },
+      "required": [
+        "p",
+        "c",
+        "d",
+        "m2",
+        "usd",
+        "um2",
+        "e",
+        "fa",
+        "url"
+      ],
+      "title": "UnidadWeb",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``atlas.json``, versión 1. Los cambios futuros solo agregan claves.",
+  "properties": {
+    "aviso": {
+      "title": "Aviso",
+      "type": "string"
+    },
+    "calidad": {
+      "$ref": "#/$defs/CalidadWeb"
+    },
+    "cambios": {
+      "items": {
+        "$ref": "#/$defs/CambioWeb"
+      },
+      "maxItems": 200,
+      "title": "Cambios",
+      "type": "array"
+    },
+    "corredores": {
+      "items": {
+        "$ref": "#/$defs/CorredorWeb"
+      },
+      "title": "Corredores",
+      "type": "array"
+    },
+    "ejemplo": {
+      "title": "Ejemplo",
+      "type": "boolean"
+    },
+    "fecha_datos": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Fecha Datos",
+      "type": "string"
+    },
+    "oferta_corredor": {
+      "items": {
+        "$ref": "#/$defs/OfertaWeb"
+      },
+      "title": "Oferta Corredor",
+      "type": "array"
+    },
+    "primera_fecha": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Primera Fecha",
+      "type": "string"
+    },
+    "proyectos": {
+      "items": {
+        "$ref": "#/$defs/ProyectoWeb"
+      },
+      "title": "Proyectos",
+      "type": "array"
+    },
+    "tc": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TipoCambioWeb"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unidades": {
+      "items": {
+        "$ref": "#/$defs/UnidadWeb"
+      },
+      "title": "Unidades",
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "ejemplo",
+    "aviso",
+    "fecha_datos",
+    "primera_fecha",
+    "tc",
+    "corredores",
+    "proyectos",
+    "unidades",
+    "oferta_corredor",
+    "cambios",
+    "calidad"
+  ],
+  "title": "atlas.json (Atlas del Suelo, contrato versión 1)",
+  "type": "object"
+}
