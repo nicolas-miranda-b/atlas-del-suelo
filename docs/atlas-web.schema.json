@@ -106,6 +106,372 @@
       "title": "CambioWeb",
       "type": "object"
     },
+    "CapacidadWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "altura_m": {
+          "title": "Altura M",
+          "type": "number"
+        },
+        "area_uso_colectivo_m2": {
+          "title": "Area Uso Colectivo M2",
+          "type": "number"
+        },
+        "avisos": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Avisos",
+          "type": "array"
+        },
+        "eficiencia_efectiva": {
+          "title": "Eficiencia Efectiva",
+          "type": "number"
+        },
+        "estacionamientos": {
+          "$ref": "#/$defs/EstacionamientosWeb"
+        },
+        "huella_m2": {
+          "title": "Huella M2",
+          "type": "number"
+        },
+        "limitado_por": {
+          "enum": [
+            "indice",
+            "retiros",
+            "niveles_max"
+          ],
+          "title": "Limitado Por",
+          "type": "string"
+        },
+        "m2_computables": {
+          "title": "M2 Computables",
+          "type": "number"
+        },
+        "m2_computables_norma": {
+          "title": "M2 Computables Norma",
+          "type": "number"
+        },
+        "m2_construidos": {
+          "title": "M2 Construidos",
+          "type": "number"
+        },
+        "m2_estacionamiento": {
+          "title": "M2 Estacionamiento",
+          "type": "number"
+        },
+        "m2_vendibles": {
+          "title": "M2 Vendibles",
+          "type": "number"
+        },
+        "m2_vendibles_usados": {
+          "title": "M2 Vendibles Usados",
+          "type": "number"
+        },
+        "niveles_basamento": {
+          "minimum": 0,
+          "title": "Niveles Basamento",
+          "type": "integer"
+        },
+        "niveles_torre": {
+          "minimum": 0,
+          "title": "Niveles Torre",
+          "type": "integer"
+        },
+        "ocupacion": {
+          "title": "Ocupacion",
+          "type": "number"
+        },
+        "pisos": {
+          "minimum": 0,
+          "title": "Pisos",
+          "type": "integer"
+        },
+        "plantas": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PlantaWeb"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Plantas"
+        },
+        "unidades": {
+          "items": {
+            "$ref": "#/$defs/UnidadesTipoWeb"
+          },
+          "title": "Unidades",
+          "type": "array"
+        },
+        "unidades_total": {
+          "minimum": 0,
+          "title": "Unidades Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "huella_m2",
+        "ocupacion",
+        "m2_computables_norma",
+        "m2_computables",
+        "limitado_por",
+        "pisos",
+        "niveles_basamento",
+        "niveles_torre",
+        "altura_m",
+        "m2_vendibles",
+        "m2_vendibles_usados",
+        "m2_construidos",
+        "eficiencia_efectiva",
+        "unidades",
+        "unidades_total",
+        "estacionamientos",
+        "m2_estacionamiento",
+        "area_uso_colectivo_m2",
+        "plantas",
+        "avisos"
+      ],
+      "title": "CapacidadWeb",
+      "type": "object"
+    },
+    "CasoCapacidadWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^cap-\\d{2}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "lote": {
+          "$ref": "#/$defs/LoteEntradaWeb"
+        },
+        "mezcla": {
+          "items": {
+            "$ref": "#/$defs/TipologiaWeb"
+          },
+          "title": "Mezcla",
+          "type": "array"
+        },
+        "norma": {
+          "$ref": "#/$defs/NormaWeb"
+        },
+        "salida": {
+          "$ref": "#/$defs/CapacidadWeb"
+        },
+        "supuestos": {
+          "$ref": "#/$defs/SupuestosCapacidadWeb"
+        },
+        "tipo": {
+          "const": "capacidad",
+          "title": "Tipo",
+          "type": "string"
+        },
+        "zona": {
+          "title": "Zona",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tipo",
+        "zona",
+        "lote",
+        "norma",
+        "mezcla",
+        "supuestos",
+        "salida"
+      ],
+      "title": "CasoCapacidadWeb",
+      "type": "object"
+    },
+    "CasoResidualWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "descripcion": {
+          "title": "Descripcion",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^res-\\d{2}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parametros": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "description": "los Parametros de factibilidad-inmobiliaria (inmobiliario.config.Parametros)",
+          "title": "Parametros",
+          "type": "object"
+        },
+        "salida": {
+          "$ref": "#/$defs/SalidaResidualWeb"
+        },
+        "tipo": {
+          "const": "precio_maximo",
+          "title": "Tipo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tipo",
+        "descripcion",
+        "parametros",
+        "salida"
+      ],
+      "title": "CasoResidualWeb",
+      "type": "object"
+    },
+    "ConfiguracionWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "absorcion": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "unidades por mes",
+          "title": "Absorcion"
+        },
+        "capacidad": {
+          "$ref": "#/$defs/CapacidadWeb"
+        },
+        "incidencia": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "precio máximo / ventas",
+          "title": "Incidencia"
+        },
+        "metodo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Metodo"
+        },
+        "mezcla": {
+          "items": {
+            "$ref": "#/$defs/TipologiaWeb"
+          },
+          "title": "Mezcla",
+          "type": "array"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "precio_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "precio de lista promedio, USD por m² vendible",
+          "title": "Precio M2"
+        },
+        "precio_maximo": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "USD; negativo si ni regalado alcanza la tasa exigida",
+          "title": "Precio Maximo"
+        },
+        "precio_maximo_m2_lote": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Precio Maximo M2 Lote"
+        },
+        "precios": {
+          "items": {
+            "$ref": "#/$defs/PrecioTipologiaWeb"
+          },
+          "title": "Precios",
+          "type": "array"
+        },
+        "sensibilidad": {
+          "items": {
+            "$ref": "#/$defs/EscenarioResultadoWeb"
+          },
+          "title": "Sensibilidad",
+          "type": "array"
+        },
+        "supuestos": {
+          "$ref": "#/$defs/SupuestosCapacidadWeb"
+        },
+        "ventas_usd": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ventas Usd"
+        }
+      },
+      "required": [
+        "nombre",
+        "mezcla",
+        "supuestos",
+        "capacidad",
+        "precios",
+        "precio_m2",
+        "absorcion",
+        "ventas_usd",
+        "precio_maximo",
+        "precio_maximo_m2_lote",
+        "incidencia",
+        "metodo",
+        "sensibilidad"
+      ],
+      "title": "ConfiguracionWeb",
+      "type": "object"
+    },
     "CorredorWeb": {
       "additionalProperties": false,
       "properties": {
@@ -155,6 +521,36 @@
       "title": "CorredorWeb",
       "type": "object"
     },
+    "DependenciaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "uso": {
+          "title": "Uso",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nombre",
+        "repo",
+        "commit",
+        "uso"
+      ],
+      "title": "DependenciaWeb",
+      "type": "object"
+    },
     "EntregaWeb": {
       "additionalProperties": false,
       "properties": {
@@ -194,6 +590,403 @@
         "fuente"
       ],
       "title": "EntregaWeb",
+      "type": "object"
+    },
+    "EscenarioResultadoWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "clave": {
+          "title": "Clave",
+          "type": "string"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "integer"
+        },
+        "delta_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta Pct"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "precio_maximo": {
+          "title": "Precio Maximo",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clave",
+        "nombre",
+        "precio_maximo",
+        "delta",
+        "delta_pct"
+      ],
+      "title": "EscenarioResultadoWeb",
+      "type": "object"
+    },
+    "EscenarioSupuestoWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "clave": {
+          "title": "Clave",
+          "type": "string"
+        },
+        "costo": {
+          "description": "multiplica el costo de obra",
+          "title": "Costo",
+          "type": "number"
+        },
+        "meses_atraso": {
+          "description": "se suman al plazo de obra",
+          "minimum": 0,
+          "title": "Meses Atraso",
+          "type": "integer"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "precio": {
+          "description": "multiplica el precio de venta",
+          "title": "Precio",
+          "type": "number"
+        }
+      },
+      "required": [
+        "clave",
+        "nombre",
+        "costo",
+        "precio",
+        "meses_atraso"
+      ],
+      "title": "EscenarioSupuestoWeb",
+      "type": "object"
+    },
+    "EstacionamientosWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "minimum": 0,
+          "title": "Base",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "visitas": {
+          "minimum": 0,
+          "title": "Visitas",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "visitas",
+        "total"
+      ],
+      "title": "EstacionamientosWeb",
+      "type": "object"
+    },
+    "LoteEjemploWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "configuraciones": {
+          "items": {
+            "$ref": "#/$defs/ConfiguracionWeb"
+          },
+          "title": "Configuraciones",
+          "type": "array"
+        },
+        "corredor": {
+          "title": "Corredor",
+          "type": "string"
+        },
+        "hipotetico": {
+          "const": true,
+          "title": "Hipotetico",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^ej-[a-z0-9-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "lote": {
+          "$ref": "#/$defs/LoteEntradaWeb"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "zona": {
+          "title": "Zona",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "hipotetico",
+        "zona",
+        "corredor",
+        "lote",
+        "configuraciones"
+      ],
+      "title": "LoteEjemploWeb",
+      "type": "object"
+    },
+    "LoteEntradaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "esquina": {
+          "title": "Esquina",
+          "type": "boolean"
+        },
+        "fondo": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "m; null = superficie / frente",
+          "title": "Fondo"
+        },
+        "frente": {
+          "description": "m",
+          "exclusiveMinimum": 0,
+          "title": "Frente",
+          "type": "number"
+        },
+        "superficie": {
+          "description": "m²",
+          "exclusiveMinimum": 0,
+          "title": "Superficie",
+          "type": "number"
+        }
+      },
+      "required": [
+        "superficie",
+        "frente",
+        "fondo",
+        "esquina"
+      ],
+      "title": "LoteEntradaWeb",
+      "type": "object"
+    },
+    "LoteSupuestosWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "aviso": {
+          "title": "Aviso",
+          "type": "string"
+        },
+        "capacidad": {
+          "items": {
+            "$ref": "#/$defs/SupuestoWeb"
+          },
+          "title": "Capacidad",
+          "type": "array"
+        },
+        "dependencias": {
+          "items": {
+            "$ref": "#/$defs/DependenciaWeb"
+          },
+          "title": "Dependencias",
+          "type": "array"
+        },
+        "escenarios": {
+          "items": {
+            "$ref": "#/$defs/EscenarioSupuestoWeb"
+          },
+          "title": "Escenarios",
+          "type": "array"
+        },
+        "precio_maximo": {
+          "items": {
+            "$ref": "#/$defs/SupuestoWeb"
+          },
+          "title": "Precio Maximo",
+          "type": "array"
+        }
+      },
+      "required": [
+        "aviso",
+        "capacidad",
+        "precio_maximo",
+        "escenarios",
+        "dependencias"
+      ],
+      "title": "LoteSupuestosWeb",
+      "type": "object"
+    },
+    "NormaWeb": {
+      "additionalProperties": false,
+      "description": "Las reglas numéricas que usa la capacidad (las de ``atlas.lote.Norma``).",
+      "properties": {
+        "altura_piso": {
+          "title": "Altura Piso",
+          "type": "number"
+        },
+        "apoyo": {
+          "title": "Apoyo",
+          "type": "number"
+        },
+        "est_mayor_80": {
+          "title": "Est Mayor 80",
+          "type": "number"
+        },
+        "est_menor_80": {
+          "title": "Est Menor 80",
+          "type": "number"
+        },
+        "est_visitas": {
+          "title": "Est Visitas",
+          "type": "number"
+        },
+        "ia": {
+          "title": "Ia",
+          "type": "number"
+        },
+        "incentivo_eco": {
+          "title": "Incentivo Eco",
+          "type": "number"
+        },
+        "incremento": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Incremento",
+          "type": "array"
+        },
+        "lmc": {
+          "title": "Lmc",
+          "type": "number"
+        },
+        "modulo_est": {
+          "title": "Modulo Est",
+          "type": "number"
+        },
+        "niveles_basamento": {
+          "title": "Niveles Basamento",
+          "type": "integer"
+        },
+        "retiro": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Retiro",
+          "type": "array"
+        },
+        "rfo": {
+          "title": "Rfo",
+          "type": "number"
+        },
+        "uso_colectivo": {
+          "title": "Uso Colectivo",
+          "type": "number"
+        },
+        "zona": {
+          "title": "Zona",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zona",
+        "ia",
+        "rfo",
+        "lmc",
+        "niveles_basamento",
+        "altura_piso",
+        "apoyo",
+        "retiro",
+        "incremento",
+        "incentivo_eco",
+        "est_mayor_80",
+        "est_menor_80",
+        "est_visitas",
+        "modulo_est",
+        "uso_colectivo"
+      ],
+      "title": "NormaWeb",
+      "type": "object"
+    },
+    "NormativaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "aplicacion": {
+          "title": "Aplicacion",
+          "type": "string"
+        },
+        "aviso": {
+          "title": "Aviso",
+          "type": "string"
+        },
+        "codigo": {
+          "title": "Codigo",
+          "type": "string"
+        },
+        "corredor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Corredor"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "reglas": {
+          "items": {
+            "$ref": "#/$defs/ReglaWeb"
+          },
+          "title": "Reglas",
+          "type": "array"
+        },
+        "ubicacion": {
+          "title": "Ubicacion",
+          "type": "string"
+        },
+        "zona": {
+          "pattern": "^[a-z0-9-]+$",
+          "title": "Zona",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zona",
+        "nombre",
+        "codigo",
+        "corredor",
+        "ubicacion",
+        "aplicacion",
+        "aviso",
+        "reglas"
+      ],
+      "title": "NormativaWeb",
       "type": "object"
     },
     "OfertaWeb": {
@@ -305,6 +1098,85 @@
         "etapa"
       ],
       "title": "OfertaWeb",
+      "type": "object"
+    },
+    "PlantaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "computable": {
+          "title": "Computable",
+          "type": "number"
+        },
+        "m2": {
+          "title": "M2",
+          "type": "number"
+        },
+        "n": {
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "parte": {
+          "enum": [
+            "basamento",
+            "torre"
+          ],
+          "title": "Parte",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "parte",
+        "m2",
+        "computable"
+      ],
+      "title": "PlantaWeb",
+      "type": "object"
+    },
+    "PrecioTipologiaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "d": {
+          "minimum": 0,
+          "title": "D",
+          "type": "integer"
+        },
+        "fuente": {
+          "enum": [
+            "tipologia",
+            "corredor",
+            "manual",
+            "sin_dato"
+          ],
+          "title": "Fuente",
+          "type": "string"
+        },
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "um2": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "mediana de USD/m² pedidos en el corredor; null si n < 5",
+          "title": "Um2"
+        }
+      },
+      "required": [
+        "d",
+        "um2",
+        "n",
+        "fuente"
+      ],
+      "title": "PrecioTipologiaWeb",
       "type": "object"
     },
     "ProyectoWeb": {
@@ -479,6 +1351,233 @@
       "title": "ProyectoWeb",
       "type": "object"
     },
+    "ReglaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "cita": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "artículo y página del PDF del Código de Urbanismo y Obras",
+          "title": "Cita"
+        },
+        "clave": {
+          "title": "Clave",
+          "type": "string"
+        },
+        "estado": {
+          "enum": [
+            "verificado",
+            "por_verificar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "nota": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nota"
+        },
+        "unidad": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unidad"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        },
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "verificado_el": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verificado El"
+        }
+      },
+      "required": [
+        "clave",
+        "nombre",
+        "valor",
+        "unidad",
+        "estado",
+        "verificado_el",
+        "cita",
+        "url",
+        "nota"
+      ],
+      "title": "ReglaWeb",
+      "type": "object"
+    },
+    "SalidaResidualWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "metodo": {
+          "title": "Metodo",
+          "type": "string"
+        },
+        "precio_maximo": {
+          "title": "Precio Maximo",
+          "type": "number"
+        },
+        "ventas_usd": {
+          "title": "Ventas Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "precio_maximo",
+        "metodo",
+        "ventas_usd"
+      ],
+      "title": "SalidaResidualWeb",
+      "type": "object"
+    },
+    "SupuestoWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "clave": {
+          "title": "Clave",
+          "type": "string"
+        },
+        "fuente": {
+          "description": "la fuente, o «supuesto» y de dónde sale",
+          "title": "Fuente",
+          "type": "string"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "unidad": {
+          "title": "Unidad",
+          "type": "string"
+        },
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Valor"
+        }
+      },
+      "required": [
+        "clave",
+        "nombre",
+        "valor",
+        "unidad",
+        "fuente"
+      ],
+      "title": "SupuestoWeb",
+      "type": "object"
+    },
+    "SupuestosCapacidadWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "categoria_retiro": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Categoria Retiro",
+          "type": "integer"
+        },
+        "computable_por_planta": {
+          "title": "Computable Por Planta",
+          "type": "number"
+        },
+        "ecosostenible": {
+          "title": "Ecosostenible",
+          "type": "boolean"
+        },
+        "eficiencia": {
+          "title": "Eficiencia",
+          "type": "number"
+        },
+        "niveles_max": {
+          "minimum": 1,
+          "title": "Niveles Max",
+          "type": "integer"
+        },
+        "planta_minima_m2": {
+          "title": "Planta Minima M2",
+          "type": "number"
+        },
+        "vendible_computable": {
+          "title": "Vendible Computable",
+          "type": "number"
+        }
+      },
+      "required": [
+        "vendible_computable",
+        "eficiencia",
+        "computable_por_planta",
+        "planta_minima_m2",
+        "categoria_retiro",
+        "ecosostenible",
+        "niveles_max"
+      ],
+      "title": "SupuestosCapacidadWeb",
+      "type": "object"
+    },
     "TipoCambioWeb": {
       "additionalProperties": false,
       "properties": {
@@ -503,6 +1602,36 @@
         "fuente"
       ],
       "title": "TipoCambioWeb",
+      "type": "object"
+    },
+    "TipologiaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "d": {
+          "description": "dormitorios; 0 = monoambiente",
+          "minimum": 0,
+          "title": "D",
+          "type": "integer"
+        },
+        "m2": {
+          "exclusiveMinimum": 0,
+          "title": "M2",
+          "type": "number"
+        },
+        "p": {
+          "description": "fracción de las unidades",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "P",
+          "type": "number"
+        }
+      },
+      "required": [
+        "d",
+        "m2",
+        "p"
+      ],
+      "title": "TipologiaWeb",
       "type": "object"
     },
     "UnidadWeb": {
@@ -626,6 +1755,32 @@
       ],
       "title": "UnidadWeb",
       "type": "object"
+    },
+    "UnidadesTipoWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "d": {
+          "minimum": 0,
+          "title": "D",
+          "type": "integer"
+        },
+        "m2": {
+          "title": "M2",
+          "type": "number"
+        },
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "d",
+        "m2",
+        "n"
+      ],
+      "title": "UnidadesTipoWeb",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -647,6 +1802,35 @@
       "title": "Cambios",
       "type": "array"
     },
+    "casos_paridad": {
+      "anyOf": [
+        {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "capacidad": "#/$defs/CasoCapacidadWeb",
+                "precio_maximo": "#/$defs/CasoResidualWeb"
+              },
+              "propertyName": "tipo"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CasoCapacidadWeb"
+              },
+              {
+                "$ref": "#/$defs/CasoResidualWeb"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Casos Paridad"
+    },
     "corredores": {
       "items": {
         "$ref": "#/$defs/CorredorWeb"
@@ -662,6 +1846,47 @@
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
       "title": "Fecha Datos",
       "type": "string"
+    },
+    "lote_supuestos": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LoteSupuestosWeb"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "lotes_ejemplo": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/LoteEjemploWeb"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lotes Ejemplo"
+    },
+    "normativa": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/NormativaWeb"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Normativa"
     },
     "oferta_corredor": {
       "items": {

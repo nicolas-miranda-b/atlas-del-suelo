@@ -30,12 +30,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import median, quantiles
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import h3
 from pydantic import BaseModel, ConfigDict, Field
 
 from atlas import almacen, corredores
+
+if TYPE_CHECKING:
+    from atlas.normativa import Zona
 
 VERSION = 1
 N_MINIMO = 5
@@ -150,6 +153,222 @@ class CalidadWeb(_Modelo):
     saltos_absurdos_excluidos: int = Field(ge=0)
 
 
+# ---- Lote (etapa 5): claves agregadas a la versión 1 ---------------------------------- #
+
+EstadoRegla = Literal["verificado", "por_verificar"]
+ValorRegla = float | int | bool | str | None
+
+
+class ReglaWeb(_Modelo):
+    clave: str
+    nombre: str
+    valor: ValorRegla
+    unidad: str | None
+    estado: EstadoRegla
+    verificado_el: Fecha | None = Field(pattern=_FECHA)
+    cita: str | None = Field(description="artículo y página del PDF del Código de Urbanismo y Obras")
+    url: str | None
+    nota: str | None
+
+
+class NormativaWeb(_Modelo):
+    zona: str = Field(pattern=r"^[a-z0-9-]+$")
+    nombre: str
+    codigo: str
+    corredor: str | None
+    ubicacion: str
+    aplicacion: str
+    aviso: str
+    reglas: list[ReglaWeb]
+
+
+class SupuestoWeb(_Modelo):
+    clave: str
+    nombre: str
+    valor: float | int | bool
+    unidad: str
+    fuente: str = Field(description="la fuente, o «supuesto» y de dónde sale")
+
+
+class EscenarioSupuestoWeb(_Modelo):
+    clave: str
+    nombre: str
+    costo: float = Field(description="multiplica el costo de obra")
+    precio: float = Field(description="multiplica el precio de venta")
+    meses_atraso: int = Field(ge=0, description="se suman al plazo de obra")
+
+
+class DependenciaWeb(_Modelo):
+    nombre: str
+    repo: str
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    uso: str
+
+
+class LoteSupuestosWeb(_Modelo):
+    aviso: str
+    capacidad: list[SupuestoWeb]
+    precio_maximo: list[SupuestoWeb]
+    escenarios: list[EscenarioSupuestoWeb]
+    dependencias: list[DependenciaWeb]
+
+
+class LoteEntradaWeb(_Modelo):
+    superficie: float = Field(gt=0, description="m²")
+    frente: float = Field(gt=0, description="m")
+    fondo: float | None = Field(gt=0, description="m; null = superficie / frente")
+    esquina: bool
+
+
+class TipologiaWeb(_Modelo):
+    d: int = Field(ge=0, description="dormitorios; 0 = monoambiente")
+    m2: float = Field(gt=0)
+    p: float = Field(gt=0, le=1, description="fracción de las unidades")
+
+
+class SupuestosCapacidadWeb(_Modelo):
+    vendible_computable: float
+    eficiencia: float
+    computable_por_planta: float
+    planta_minima_m2: float
+    categoria_retiro: int = Field(ge=1, le=3)
+    ecosostenible: bool
+    niveles_max: int = Field(ge=1)
+
+
+class PlantaWeb(_Modelo):
+    n: int = Field(ge=1)
+    parte: Literal["basamento", "torre"]
+    m2: float
+    computable: float
+
+
+class UnidadesTipoWeb(_Modelo):
+    d: int = Field(ge=0)
+    m2: float
+    n: int = Field(ge=0)
+
+
+class EstacionamientosWeb(_Modelo):
+    base: int = Field(ge=0)
+    visitas: int = Field(ge=0)
+    total: int = Field(ge=0)
+
+
+class CapacidadWeb(_Modelo):
+    huella_m2: float
+    ocupacion: float
+    m2_computables_norma: float
+    m2_computables: float
+    limitado_por: Literal["indice", "retiros", "niveles_max"]
+    pisos: int = Field(ge=0)
+    niveles_basamento: int = Field(ge=0)
+    niveles_torre: int = Field(ge=0)
+    altura_m: float
+    m2_vendibles: float
+    m2_vendibles_usados: float
+    m2_construidos: float
+    eficiencia_efectiva: float
+    unidades: list[UnidadesTipoWeb]
+    unidades_total: int = Field(ge=0)
+    estacionamientos: EstacionamientosWeb
+    m2_estacionamiento: float
+    area_uso_colectivo_m2: float
+    plantas: list[PlantaWeb] | None
+    avisos: list[str]
+
+
+class PrecioTipologiaWeb(_Modelo):
+    d: int = Field(ge=0)
+    um2: int | None = Field(description="mediana de USD/m² pedidos en el corredor; null si n < 5")
+    n: int = Field(ge=0)
+    fuente: Literal["tipologia", "corredor", "manual", "sin_dato"]
+
+
+class EscenarioResultadoWeb(_Modelo):
+    clave: str
+    nombre: str
+    precio_maximo: int
+    delta: int
+    delta_pct: float | None
+
+
+class ConfiguracionWeb(_Modelo):
+    nombre: str
+    mezcla: list[TipologiaWeb]
+    supuestos: SupuestosCapacidadWeb
+    capacidad: CapacidadWeb
+    precios: list[PrecioTipologiaWeb]
+    precio_m2: float | None = Field(description="precio de lista promedio, USD por m² vendible")
+    absorcion: float | None = Field(description="unidades por mes")
+    ventas_usd: int | None
+    precio_maximo: int | None = Field(description="USD; negativo si ni regalado alcanza la tasa exigida")
+    precio_maximo_m2_lote: int | None
+    incidencia: float | None = Field(description="precio máximo / ventas")
+    metodo: str | None
+    sensibilidad: list[EscenarioResultadoWeb]
+
+
+class LoteEjemploWeb(_Modelo):
+    id: str = Field(pattern=r"^ej-[a-z0-9-]+$")
+    nombre: str
+    hipotetico: Literal[True]
+    zona: str
+    corredor: str
+    lote: LoteEntradaWeb
+    configuraciones: list[ConfiguracionWeb]
+
+
+class NormaWeb(_Modelo):
+    """Las reglas numéricas que usa la capacidad (las de ``atlas.lote.Norma``)."""
+
+    zona: str
+    ia: float
+    rfo: float
+    lmc: float
+    niveles_basamento: int
+    altura_piso: float
+    apoyo: float
+    retiro: list[float] = Field(min_length=3, max_length=3)
+    incremento: list[float] = Field(min_length=3, max_length=3)
+    incentivo_eco: float
+    est_mayor_80: float
+    est_menor_80: float
+    est_visitas: float
+    modulo_est: float
+    uso_colectivo: float
+
+
+class CasoCapacidadWeb(_Modelo):
+    id: str = Field(pattern=r"^cap-\d{2}$")
+    tipo: Literal["capacidad"]
+    zona: str
+    lote: LoteEntradaWeb
+    norma: NormaWeb
+    mezcla: list[TipologiaWeb]
+    supuestos: SupuestosCapacidadWeb
+    salida: CapacidadWeb
+
+
+class SalidaResidualWeb(_Modelo):
+    precio_maximo: float
+    metodo: str
+    ventas_usd: float
+
+
+class CasoResidualWeb(_Modelo):
+    id: str = Field(pattern=r"^res-\d{2}$")
+    tipo: Literal["precio_maximo"]
+    descripcion: str
+    parametros: dict[str, float | int | bool] = Field(
+        description="los Parametros de factibilidad-inmobiliaria (inmobiliario.config.Parametros)"
+    )
+    salida: SalidaResidualWeb
+
+
+CasoParidadWeb = Annotated[CasoCapacidadWeb | CasoResidualWeb, Field(discriminator="tipo")]
+
+
 class AtlasWeb(_Modelo):
     """``atlas.json``, versión 1. Los cambios futuros solo agregan claves."""
 
@@ -167,6 +386,11 @@ class AtlasWeb(_Modelo):
     oferta_corredor: list[OfertaWeb]
     cambios: list[CambioWeb] = Field(max_length=MAX_CAMBIOS)
     calidad: CalidadWeb
+    # Piloto de lote (etapa 5), agregadas a la versión 1: nulas si se exporta sin normativa.
+    normativa: list[NormativaWeb] | None = None
+    lote_supuestos: LoteSupuestosWeb | None = None
+    lotes_ejemplo: list[LoteEjemploWeb] | None = None
+    casos_paridad: list[CasoParidadWeb] | None = None
 
 
 def esquema_json() -> dict[str, Any]:
@@ -462,10 +686,26 @@ def _mes_anio(entrega: Mapping[str, Any]) -> str:
     return f"{entrega['mes']}/{entrega['anio']}" if entrega.get("mes") else str(entrega["anio"])
 
 
+def _lote(zonas: Mapping[str, Zona] | None, unidades: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Las claves del piloto de lote (vacías sin normativa). Necesitan el extra ``lote``."""
+    if not zonas:
+        return {}
+    from atlas import lote_web
+
+    return lote_web.seccion(zonas, unidades)
+
+
 def exportar(
-    base: Path, lista_corredores: Sequence[corredores.Corredor], *, anterior: Mapping[str, Any] | None = None
+    base: Path,
+    lista_corredores: Sequence[corredores.Corredor],
+    *,
+    anterior: Mapping[str, Any] | None = None,
+    zonas: Mapping[str, Zona] | None = None,
 ) -> dict[str, Any]:
-    """Arma el ``atlas.json`` (ya validado) desde una base de ``atlas derivar`` (local o pública)."""
+    """Arma el ``atlas.json`` (ya validado) desde una base de ``atlas derivar`` (local o pública).
+
+    Con ``zonas`` (``config/normativa``) agrega las claves del piloto de lote (``docs/metodo.md`` §22).
+    """
     import duckdb
 
     ids_corredores = {c.id for c in lista_corredores}
@@ -557,6 +797,7 @@ def exportar(
             "cambios": cambios,
             "calidad": calidad,
         }
+        | _lote(zonas, unidades)
     )
 
 
@@ -574,6 +815,12 @@ def resumen(datos: Mapping[str, Any], bytes_escritos: int) -> str:
         + f"); sin proyecto: {calidad['unidades_sin_proyecto']}, sin etapa: {calidad['unidades_sin_etapa']}, "
         f"con ficha: {calidad['unidades_con_ficha']}\n"
         f"- Filas de oferta: {len(datos['oferta_corredor'])}; cambios: {len(datos['cambios'])}\n"
+        + (
+            f"- Lote: normativa de {len(datos['normativa'])} zonas, {len(datos['lotes_ejemplo'])} lotes hipotéticos, "
+            f"{len(datos['casos_paridad'])} casos de paridad\n"
+            if datos.get("normativa")
+            else "- Lote: sin normativa (las claves del piloto van nulas)\n"
+        )
     )
 
 
@@ -601,8 +848,14 @@ def _celda_dentro(rng: random.Random, corredor: corredores.Corredor) -> str:
     raise ValueError(f"no se encontró un punto dentro de {corredor.id}")
 
 
-def ejemplo(lista_corredores: Sequence[corredores.Corredor], *, semilla: int = 2026) -> dict[str, Any]:
-    """Un ``atlas.json`` sintético y determinista: proyectos, nombres y precios inventados."""
+def ejemplo(
+    lista_corredores: Sequence[corredores.Corredor],
+    *,
+    semilla: int = 2026,
+    zonas: Mapping[str, Zona] | None = None,
+) -> dict[str, Any]:
+    """Un ``atlas.json`` sintético y determinista: proyectos, nombres y precios inventados (y, con
+    ``zonas``, el piloto de lote con lotes hipotéticos sobre esos precios)."""
     rng = random.Random(semilla)
     fecha_datos, primera_fecha = date(2026, 12, 4), date(2026, 10, 1)
     proyectos: list[dict[str, Any]] = []
@@ -789,6 +1042,7 @@ def ejemplo(lista_corredores: Sequence[corredores.Corredor], *, semilla: int = 2
             "cambios": cambios[:MAX_CAMBIOS],
             "calidad": calidad,
         }
+        | _lote(zonas, unidades)
     )
 
 
