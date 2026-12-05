@@ -4,7 +4,7 @@ Lo comprobado el 2026-12-05 (ver ``docs/metodo.md`` §24):
 
 * el sitio es Laravel con Inertia.js: cada página HTML trae su estado como JSON en el atributo
   ``data-page`` del div raíz (``{"component", "props", "url", "version"}``);
-* el listado de una operación es ``/search/{venta|alquiler|anticretico}?page=N``: ``props.listingsData``
+* el listado de una operación es ``/search/{venta|alquiler|anticretico}?order[0]=4&page=N``: ``props.listingsData``
   es un paginador de Laravel (``current_page``, ``last_page``, ``per_page`` = 20, ``total``, ``data``);
   sin tope de páginas en esas rutas (la 236 de venta trajo el aviso 4.701 de 4.701). Una página fuera de
   rango responde 200 con ``data`` vacío;
@@ -13,9 +13,14 @@ Lo comprobado el 2026-12-05 (ver ``docs/metodo.md`` §24):
   documentada (``X-Inertia-Partial-Component``, ``X-Inertia-Partial-Data: listingsData``). La respuesta es
   el mismo objeto en JSON, solo con el listado (unos 500 KB en vez de 690 KB de HTML). Si la versión de
   los recursos cambió, el sitio responde 409 y, como el navegador, se vuelve a pedir la página en HTML;
-* no hay parámetro de orden: el listado viene por ``quality_score`` (un puntaje del portal) descendente.
-  Si un aviso cambia de puntaje durante la corrida puede verse dos veces o ninguna: la completitud se
-  mide con ids únicos contra el total declarado, con la misma tolerancia que C21.
+* sin parámetro de orden, el listado viene por ``quality_score`` (un puntaje del portal) descendente, que
+  se mueve durante la corrida. Se pide ``order[0]=4`` («Más antiguas» en el buscador del sitio): fecha de
+  alta ascendente, como C21; lo nuevo entra al final. Los empates de la misma fecha salieron en el mismo
+  orden en dos pedidos a un minuto (5-dic). ``order[1]=1`` (precio) no desempata: pasa a ordenar por precio;
+* el total y las páginas cuentan **filas**, no avisos: un aviso presentado por dos asesores sale dos veces
+  (una fila por presentación, contiguas). Se cuentan aparte (``copresentados``) y la completitud compara
+  avisos únicos más copresentados con el total. Una fila repetida con la misma presentación es deriva
+  del orden (``filas_repetidas`` − ``copresentados``) y sí falta en la cuenta.
 
 No se usan las consultas filtradas (``/search/venta/departamento/...``): una de ellas declaró exactamente
 500 avisos y 25 páginas, y no hace falta partir nada.
@@ -23,6 +28,7 @@ No se usan las consultas filtradas (``/search/venta/departamento/...``): una de 
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -162,9 +168,23 @@ def saneador() -> Saneador:
 # ---- Páginas ------------------------------------------------------------------ #
 
 
+#: Orden del listado: 4 = «Más antiguas» (fecha de alta ascendente) en el buscador del sitio.
+ORDEN = 4
+
+
 def url_listado(operacion: str, pagina: int) -> str:
-    """Dirección de una página del listado de una operación."""
-    return f"{BASE}/search/{operacion}?page={pagina}"
+    """Dirección de una página del listado de una operación, por fecha de alta ascendente."""
+    return f"{BASE}/search/{operacion}?order%5B0%5D={ORDEN}&page={pagina}"
+
+
+def presentacion(aviso: Mapping[str, Any]) -> str:
+    """Qué presentación del aviso es una fila (tipo y asesor que lo presenta), como huella en memoria.
+
+    Solo sirve para distinguir una copresentación de una fila repetida por deriva: nunca se guarda ni se
+    imprime (lleva el id del asesor).
+    """
+    clave = (aviso.get("presentation_type"), aviso.get("presentation_agent_id"), aviso.get("presentation_key"))
+    return hashlib.sha256(repr(clave).encode()).hexdigest()[:16]
 
 
 def cabeceras_inertia(version: str) -> dict[str, str]:
@@ -304,12 +324,15 @@ class LectorRemax:
         self.recargas = 0
         #: Se llena a medida que se lee: si la corrida se corta, lo leído sigue aquí.
         self.resultados: list[ResultadoOperacion] = []
+        #: Presentaciones vistas de cada aviso de la operación en curso (solo en memoria).
+        self._presentaciones: dict[str, set[str]] = {}
 
     def leer(self) -> list[ResultadoOperacion]:
         """Lee las tres operaciones en todo el país."""
         for operacion in OPERACIONES:
-            resultado = ResultadoOperacion(operacion)
+            resultado = ResultadoOperacion(operacion, filas_repetidas=0)
             self.resultados.append(resultado)
+            self._presentaciones = {}
             try:
                 self._operacion(resultado)
             except _TopePaginas:
@@ -352,7 +375,14 @@ class LectorRemax:
             limpio = self._saneador.sanear(aviso)
             limpio["_operacion"] = res.operacion
             limpio["_fotos"] = contar_fotos(aviso)
-            res.avisos.setdefault(str(aviso["id"]), limpio)
+            clave = str(aviso["id"])
+            vistas = self._presentaciones.setdefault(clave, set())
+            if clave in res.avisos:
+                res.filas_repetidas = (res.filas_repetidas or 0) + 1
+                if presentacion(aviso) not in vistas:
+                    res.copresentados += 1
+            vistas.add(presentacion(aviso))
+            res.avisos.setdefault(clave, limpio)
         return leida
 
     def _avisar(self, texto: str) -> None:

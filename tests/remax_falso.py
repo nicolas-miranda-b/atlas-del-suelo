@@ -3,8 +3,10 @@
 Imita la forma observada del listado (2026-12-05): Laravel con Inertia.js, el estado de la página en el
 atributo ``data-page`` (HTML escapado), el paginador de Laravel en ``props.listingsData`` (20 por página),
 la respuesta JSON a un pedido con ``X-Inertia`` (con recarga parcial si se pide), 409 con
-``X-Inertia-Location`` si la versión no coincide y 200 con ``data`` vacío fuera de rango. El orden es por
-``quality_score`` descendente. **Todo es inventado**: ids, precios, coordenadas, calles, zonas, oficinas
+``X-Inertia-Location`` si la versión no coincide y 200 con ``data`` vacío fuera de rango. Con
+``order[0]=4`` ordena por fecha de alta ascendente (y el id para desempatar); sin orden, por
+``quality_score`` descendente. Como el sitio, el total y las páginas cuentan filas: un aviso copresentado
+sale en dos filas seguidas. **Todo es inventado**: ids, precios, coordenadas, calles, zonas, oficinas
 y «asesores» (estos con valores que no existen, para comprobar que nunca pasan el saneado). Ninguna
 respuesta real se guarda en el repositorio.
 """
@@ -177,6 +179,13 @@ class RemaxFalso:
     alterar: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     #: Transforma el objeto de página entero.
     alterar_pagina: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    #: Ids de avisos que presenta un segundo asesor: salen en dos filas seguidas (otra presentación).
+    copresentados: frozenset[int] = frozenset()
+    #: Páginas ``(operación, página)`` donde el orden se corrió: la página empieza repitiendo la última fila
+    #: de la anterior y su última fila no la ve nadie (un aviso cambió de lugar entre dos pedidos).
+    deriva: frozenset[tuple[str, int]] = frozenset()
+    #: El parámetro ``order[0]`` de cada pedido de listado (``None`` si no vino).
+    ordenes: list[str | None] = field(default_factory=list)
     pedidos: list[str] = field(default_factory=list)
     #: Qué pedidos de listado vinieron con ``X-Inertia`` (y si pidieron recarga parcial).
     inertia: list[tuple[bool, bool]] = field(default_factory=list)
@@ -211,8 +220,11 @@ class RemaxFalso:
         operacion = ruta.removeprefix("/search/").strip("/")
         if operacion not in NOMBRES_OPERACION:
             return httpx.Response(404, text="no existe")
-        pagina = int(parse_qs(pedido.url.query.decode()).get("page", ["1"])[0])
-        objeto = self.objeto_pagina(operacion, pagina)
+        consulta = parse_qs(pedido.url.query.decode())
+        pagina = int(consulta.get("page", ["1"])[0])
+        orden = consulta.get("order[0]", [None])[0]
+        self.ordenes.append(orden)
+        objeto = self.objeto_pagina(operacion, pagina, orden)
         if self.alterar_pagina is not None:
             objeto = self.alterar_pagina(objeto)
         if es_inertia:
@@ -233,16 +245,25 @@ class RemaxFalso:
         )
         return httpx.Response(200, text=cuerpo, headers={"content-type": "text/html; charset=UTF-8"})
 
-    def objeto_pagina(self, operacion: str, pagina: int) -> dict[str, Any]:
+    def objeto_pagina(self, operacion: str, pagina: int, orden: str | None = "4") -> dict[str, Any]:
         """El objeto de página de Inertia del buscador para una operación y una página."""
         nombre = NOMBRES_OPERACION[operacion][1]
         elegidos = sorted(
             (a for a in self.avisos if a["transaction_type"]["name"] == nombre),
-            key=lambda a: (-a["quality_score"], a["id"]),
+            key=(lambda a: (a["date_of_listing"], a["id"]))
+            if orden == "4"
+            else (lambda a: (-a["quality_score"], a["id"])),
         )
-        total = len(elegidos) + self.declarar_de_mas.get(operacion, 0)
+        filas: list[dict[str, Any]] = []
+        for a in elegidos:
+            filas.append(a)
+            if a["id"] in self.copresentados:
+                filas.append({**a, "presentation_type": 2, "presentation_agent_id": 9002, "presentation_key": "otra"})
+        total = len(filas) + self.declarar_de_mas.get(operacion, 0)
         ultima = max(1, -(-total // 20))
-        datos = elegidos[(pagina - 1) * 20 : pagina * 20]
+        datos = filas[(pagina - 1) * 20 : pagina * 20]
+        if (operacion, pagina) in self.deriva and pagina > 1 and datos:
+            datos = [filas[(pagina - 1) * 20 - 1], *datos[:-1]]
         if self.alterar is not None:
             datos = [self.alterar(dict(a)) for a in datos]
         return {

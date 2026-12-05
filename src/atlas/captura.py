@@ -169,6 +169,8 @@ def _capturar(
             "inalcanzables": r.inalcanzables,
             "truncada": r.truncada,
             "completa": c21.operacion_completa(r),
+            "filas_repetidas": r.filas_repetidas,
+            "copresentados": r.copresentados if r.filas_repetidas is not None else None,
         }
         for r in resultados
     ]
@@ -212,6 +214,13 @@ def _capturar(
     return corrida
 
 
+def _repetidas(op: dict[str, Any]) -> str:
+    """Filas repetidas y cuántas son copresentaciones (el resto es deriva del orden); «—» si no se cuentan."""
+    if op.get("filas_repetidas") is None:
+        return "—"
+    return f"{op['filas_repetidas']} ({op.get('copresentados') or 0})"
+
+
 def resumen_markdown(corrida: Corrida) -> str:
     """Resumen para el log y para el resumen del job: solo conteos, nunca avisos."""
     c = corrida
@@ -233,13 +242,14 @@ def resumen_markdown(corrida: Corrida) -> str:
         lineas.append(f"- **Campos inesperados descartados** (¿cambió la forma?): {campos}")
     lineas += [
         "",
-        "| Operación | Declarados | Vistos | Páginas | Brecha | Fuera de alcance | Completa |",
-        "|---|---|---|---|---|---|---|",
+        "| Operación | Declarados | Vistos | Páginas | Brecha | Fuera de alcance | Repetidas (copresentadas) "
+        "| Completa |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for op in corrida.operaciones:
         lineas.append(
             f"| {op['operacion']} | {op['total_declarado']} | {op['avisos_vistos']} | "
             f"{op['paginas_leidas']}/{op['paginas_esperadas']} | {op['brecha_particion']} | {op['inalcanzables']} | "
-            f"{'sí' if op['completa'] else 'no'}{' (cortada)' if op['truncada'] else ''} |"
+            f"{_repetidas(op)} | {'sí' if op['completa'] else 'no'}{' (cortada)' if op['truncada'] else ''} |"
         )
     return "\n".join(lineas) + "\n"

@@ -307,6 +307,11 @@ class ResultadoOperacion:
     inalcanzables: int = 0
     #: Se cortó por ``--max-paginas``.
     truncada: bool = False
+    #: Diagnóstico: filas que repiten un aviso ya visto en la operación (nulo si el lector no lo cuenta).
+    filas_repetidas: int | None = None
+    #: De esas, las que son otra presentación del mismo aviso (RE/MAX: una fila por asesor que lo presenta,
+    #: y su total cuenta filas). Cuentan para la completitud; las demás repetidas son deriva del orden.
+    copresentados: int = 0
 
 
 class _TopePaginas(Exception):
@@ -419,4 +424,4 @@ def operacion_completa(res: ResultadoOperacion) -> bool:
     """Completa: se leyeron todas las páginas previstas y los ids únicos coinciden con lo declarado."""
     if res.total_declarado is None or res.truncada or res.paginas_leidas < res.paginas_esperadas:
         return False
-    return abs(len(res.avisos) - res.total_declarado) <= tolerancia(res.total_declarado)
+    return abs(len(res.avisos) + res.copresentados - res.total_declarado) <= tolerancia(res.total_declarado)
