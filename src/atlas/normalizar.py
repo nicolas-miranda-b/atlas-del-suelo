@@ -397,6 +397,12 @@ _MONOAMBIENTE = ("monoambiente", "estudio")
 
 #: Zonas de RE/MAX (sin acentos, en minúsculas) que llevan otro nombre en las etiquetas de los corredores
 #: (que vienen de C21). «Equipetrol/NorOeste» es la zona de RE/MAX que contiene Equipetrol.
+#:
+#: Las dos fuentes nombran los lugares de distinto modo: en Santa Cruz, C21 trae la zona de la ciudad («Norte»,
+#: «Equipetrol», «Urubo») en su campo ``municipio`` y la normalización la pasa a ``zona``; RE/MAX trae la
+#: ciudad en ``city`` (el municipio de verdad: «Santa Cruz de la Sierra») y la zona en ``zone`` («Norte»,
+#: «Equipetrol/NorOeste», «Las Palmas»…). La columna común es ``zona``, con los nombres de C21 donde se
+#: sabe que difieren; ``municipio`` de RE/MAX es la ciudad y no se compara con el de C21.
 ZONAS_REMAX: dict[str, str] = {"equipetrol/noroeste": "Equipetrol", "equipetrol": "Equipetrol", "urubo": "Urubo"}
 
 

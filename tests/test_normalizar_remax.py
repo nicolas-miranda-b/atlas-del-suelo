@@ -114,6 +114,9 @@ def test_zonas_con_el_nombre_de_las_etiquetas() -> None:
     assert _normalizado(location__zone={"id": 1, "name": "Equipetrol/NorOeste"})["zona"] == "Equipetrol"
     assert _normalizado(location__zone={"id": 1, "name": "Urubó"})["zona"] == "Urubo"
     assert _normalizado(location__zone={"id": 1, "name": "Zona Inventada"})["zona"] == "Zona Inventada"
+    # «Norte» de RE/MAX es la misma etiqueta que el «Norte» que C21 trae en municipio (y que pasa a zona).
+    norte = _normalizado(location__zone={"id": 1, "name": "Norte"})
+    assert (norte["zona"], norte["municipio"], norte["departamento"]) == ("Norte", "Ciudad Inventada", "Santa Cruz")
 
 
 def test_coordenadas_de_texto_oficina_con_prefijo_y_calle_privada() -> None:
