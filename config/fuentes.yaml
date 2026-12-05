@@ -35,14 +35,28 @@ fuentes:
 
   - id: remax
     nombre: RE/MAX Bolivia
-    url: "https://www.remax.bo"
-    acceso: api
-    estado: pendiente
+    url: "https://remax.bo"
+    acceso: html
+    lector: remax
+    estado: activa
     publicable: a_confirmar
-    verificada: {valor: true, fecha: 2026-12-03}
+    verificada: {valor: true, fecha: 2026-12-05}
     base_legal: >-
-      robots.txt permite todo. La API la arma el navegador y todavía no está ubicada; no se
-      encontraron términos de uso. No se lee hasta ubicar una API pública y revisar los términos.
+      robots.txt permite todo a cualquier agente (User-agent: * / Allow: /) y declara el sitemap.
+      No se encontraron términos de uso (ni en el sitio, ni en el sitemap, ni en el código de la
+      página). El listado es la página pública del buscador, sin clave ni sesión, pedida como la
+      pide el navegador. Se guardan solo hechos del aviso; los datos de asesores (nombre,
+      teléfono, correo, WhatsApp, matrícula, foto, código interno) y las fotos se descartan al
+      leer. Antes de publicar se le escribe a RE/MAX Bolivia.
+    notas: >-
+      Laravel con Inertia.js, sin Cloudflare visible (nginx), sin desafío con 12 pedidos espaciados
+      (2026-12-05). Se lee /search/{venta|alquiler|anticretico}?page=N (20 avisos por página, sin
+      tope de páginas en esas rutas; unas 290 páginas por día): la primera página en HTML (el estado
+      viene en data-page) y las demás con las cabeceras de Inertia y la recarga parcial documentada
+      (solo listingsData). Un 409 (versión nueva de los recursos) se repite en HTML; un 429 detiene
+      la corrida. El código MLS y el slug de la ficha llevan el código interno del asesor: no se
+      guardan, así que el enlace a la ficha no se publica. Qué se lee y qué se publica: FUENTES.md;
+      método: docs/metodo.md §23.
 
   - id: infocasas
     nombre: InfoCasas Bolivia

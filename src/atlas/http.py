@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -109,20 +109,22 @@ class ClienteEducado:
         #: Pedidos HTTP hechos de verdad (cada reintento cuenta).
         self.pedidos = 0
 
-    def get(self, url: str) -> httpx.Response:
+    def get(self, url: str, *, cabeceras: Mapping[str, str] | None = None) -> httpx.Response:
         """GET con pausa y reintentos.
 
+        ``cabeceras`` se suman a las del cliente en este pedido (el ``User-Agent`` no se cambia nunca).
         Devuelve la respuesta aunque sea 404 (para el lector, un 404 puede tener sentido).
         Lanza :class:`Bloqueada` ante un desafío o un 403, y :class:`ErrorFuente` si se agotan los intentos.
         """
         host = urlsplit(url).netloc
+        extra = {k: v for k, v in (cabeceras or {}).items() if k.lower() != "user-agent"}
         ultimo_error = "sin respuesta"
         for intento in range(1, self.reintentos.max_intentos + 1):
             self._limitador.esperar(host)
             self.pedidos += 1
             retry_after: float | None = None
             try:
-                respuesta = self._cliente.get(url)
+                respuesta = self._cliente.get(url, headers=extra)
             except httpx.HTTPError as exc:
                 ultimo_error = type(exc).__name__
             else:

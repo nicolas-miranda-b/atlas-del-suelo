@@ -78,7 +78,7 @@ def test_humo_pasa_e_informa_total_sin_cuerpo() -> None:
     assert paso
     assert len(falso.pedidos) == 2
     texto = humo.markdown(filas, paso)
-    assert "totalHits = 525" in texto
+    assert "total declarado = 525" in texto
     assert "el runner pasa" in texto
     assert "inventad" not in texto.lower()
 
