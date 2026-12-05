@@ -70,10 +70,12 @@ class Escenario:
         self.privado = raiz / "privado"
         self.config = raiz / "config"
         self.config.mkdir(parents=True, exist_ok=True)
-        self._ultimas: dict[str, tuple[Any, ...]] = {}
+        self._ultimas: dict[tuple[str, str], tuple[Any, ...]] = {}
+        self._corridas: dict[date, list[dict[str, Any]]] = {}
 
-    def dia(self, fecha: date, avisos: list[dict[str, Any]], *, completa: bool = True) -> None:
-        corrida = f"corrida-{fecha.isoformat()}"
+    def dia(self, fecha: date, avisos: list[dict[str, Any]], *, completa: bool = True, portal: str = "c21") -> None:
+        """Un día de un portal. Varios portales el mismo día comparten el archivo de corridas, como en el crudo."""
+        corrida = f"corrida-{fecha.isoformat()}" if portal == "c21" else f"corrida-{portal}-{fecha.isoformat()}"
         avistamientos, versiones, privadas = [], [], []
         for aviso in avisos:
             a = {**BASE, **aviso}
@@ -81,7 +83,7 @@ class Escenario:
             lat, lon = LAT0 + a["norte_m"] * METRO, LON0 + a["este_m"] * METRO
             precio = None if a["precio_oculto"] else a["precio"]
             huella = tuple(sorted((k, str(v)) for k, v in a.items()))
-            comun = {"fecha": fecha, "portal": "c21", "id_aviso": id_aviso}
+            comun = {"fecha": fecha, "portal": portal, "id_aviso": id_aviso}
             avistamientos.append(
                 {
                     **comun,
@@ -93,8 +95,8 @@ class Escenario:
                     "id_corrida": corrida,
                 }
             )
-            if self._ultimas.get(id_aviso) != huella:
-                self._ultimas[id_aviso] = huella
+            if self._ultimas.get((portal, id_aviso)) != huella:
+                self._ultimas[(portal, id_aviso)] = huella
                 versiones.append(
                     {
                         **comun,
@@ -119,13 +121,13 @@ class Escenario:
                         "nombre_oficina": a["nombre_oficina"],
                     }
                 )
-        _escribir(ruta_capa(self.datos, "avistamientos", "c21", fecha), avistamientos, ESQUEMA_AVISTAMIENTOS)
-        _escribir(ruta_capa(self.datos, "versiones", "c21", fecha), versiones, ESQUEMA_VERSIONES)
-        _escribir(ruta_capa(self.privado, "versiones_privadas", "c21", fecha), privadas, ESQUEMA_VERSIONES_PRIVADAS)
+        _escribir(ruta_capa(self.datos, "avistamientos", portal, fecha), avistamientos, ESQUEMA_AVISTAMIENTOS)
+        _escribir(ruta_capa(self.datos, "versiones", portal, fecha), versiones, ESQUEMA_VERSIONES)
+        _escribir(ruta_capa(self.privado, "versiones_privadas", portal, fecha), privadas, ESQUEMA_VERSIONES_PRIVADAS)
         instante = datetime(fecha.year, fecha.month, fecha.day, 10, tzinfo=UTC)
         fila_corrida = dict.fromkeys(almacen.ESQUEMA_CORRIDAS.names) | {
             "corrida_id": corrida,
-            "portal": "c21",
+            "portal": portal,
             "fecha": fecha,
             "inicio": instante,
             "fin": instante,
@@ -135,7 +137,9 @@ class Escenario:
             "campos_descartados": [],
             "operaciones": [],
         }
-        _escribir(almacen.ruta_corridas(self.datos, fecha), [fila_corrida], almacen.ESQUEMA_CORRIDAS)
+        del_dia = [f for f in self._corridas.get(fecha, []) if f["portal"] != portal] + [fila_corrida]
+        self._corridas[fecha] = del_dia
+        _escribir(almacen.ruta_corridas(self.datos, fecha), del_dia, almacen.ESQUEMA_CORRIDAS)
 
     def tipo_cambio(self, valores: dict[date, float]) -> None:
         cotizaciones = [tipo_cambio.Cotizacion(f, None, None, v) for f, v in sorted(valores.items())]
