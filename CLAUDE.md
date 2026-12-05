@@ -10,14 +10,15 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
    se usan navegadores automatizados para resolver desafíos. Un bloqueo es un «no» hasta hablar
    con el portal.
 2. **Lista blanca.** De cada aviso pasa solo lo que está en la lista (`LISTA_BLANCA` en
-   `src/atlas/c21.py`). Un campo nuevo se descarta y se cuenta en `campos_descartados`. Agregar
+   `src/atlas/c21.py` y en `src/atlas/remax.py`). Un campo nuevo se descarta y se cuenta en `campos_descartados`. Agregar
    un campo a la lista es una decisión explícita, con motivo, nunca para «ver qué trae».
 3. **Nada personal.** Nunca se guardan nombre, teléfono, correo, WhatsApp, foto ni id de asesores.
+   En RE/MAX tampoco el código MLS ni el slug de la ficha: los dos llevan el código interno del asesor.
    Los teléfonos y correos dentro de textos libres se quitan al leer (`sin_contactos`).
 4. **Nunca imprimir el crudo.** Ni en logs, ni en el resumen del job, ni como artefacto de Actions,
    ni en un issue. Se imprimen conteos, códigos HTTP y cabeceras (`server`, `cf-ray`, `content-type`).
 5. **Fixtures sintéticos.** Ninguna respuesta real de un portal va a `tests/` ni a un commit. Los
-   datos de prueba se inventan (`tests/c21_falso.py`) con la forma observada.
+   datos de prueba se inventan (`tests/c21_falso.py`, `tests/remax_falso.py`) con la forma observada.
 6. **Pedidos medidos.** Un pedido por vez, con al menos 3 s entre pedidos en las corridas y 2 s en
    las pruebas a mano. Las pruebas automáticas no salen a la red (guardián en `tests/conftest.py`).
 7. **Fuentes según el catálogo.** Solo se lee lo que `config/fuentes.yaml` marca `activa`, comprobado
@@ -86,8 +87,9 @@ existen en la versión `--publico`.
 | Precio | `precio`, `moneda`, `precio_oculto`, `fecha_tc`, `bob_por_usd`, `precio_usd`, `usd_m2` |
 | Dormitorios | `dormitorios_portal`, `dormitorios` (corregido; 0 = monoambiente), `categoria_dormitorios` (`mono`, `1`, `2`, `3`, `4+`), `dormitorios_por` (`regla`, `portal`, `modelo`), `varias_tipologias` |
 | Título y ficha | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `pisos` (del edificio), `pisos_por`, `ficha_fecha`, `nombre_por` (los `_por`: `regla` = título, `ficha` = descripción o dato de la ficha, `modelo`), `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
-| Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `bandera_salto_absurdo`, `apto_agregados` |
-| Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `separado_por_registro`) |
+| Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `bandera_salto_absurdo`, `bandera_no_disponible` (el portal lo marca vendido, alquilado o reservado), `apto_agregados` |
+| Dos portales | `posible_duplicado` (la misma unidad está en otro portal), `duplicado_de` (`portal:id_aviso` del aviso que cuenta, o nulo si este es el que cuenta o no tiene par; `docs/metodo.md` §24) |
+| Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `duplicado_entre_portales`, `separado_por_registro`) |
 | *(privada)* | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
 
 **`episodios`**: `portal`, `id_aviso`, `episodio`, `inicio`, `fin`, `dias_visto`, `retirado`,
@@ -116,9 +118,10 @@ nulo si no es venta de algo construido).
 **`oferta_corredor_mes`**: `corredor`, `mes` (`AAAA-MM`), `operacion`, `tipo`, `dormitorios` (o
 `todos`), `etapa` (o `todas`), `n_avisos`, `n` (aptos), `participacion`, `oculto` (n < 5),
 `usd_m2_mediana`, `usd_m2_p10`, `usd_m2_p90`, `precio_usd_mediana`, `m2_mediana`, `fecha_corte`. Con
-`oculto` las cifras son nulas.
+`oculto` las cifras son nulas. No cuentan los avisos con `duplicado_de` ni con `bandera_no_disponible`.
 
 **`meta`** (`clave`, `valor`): `fecha_datos`, `ultima_corrida_completa`, `version_esquema`,
 `version_codigo`, `version_reglas`, `version_prompt`, `receta_hash`, `lector`, `publico`, `fuente`,
 `aviso`, `tipo_cambio_fecha`, `tipo_cambio_bob_por_usd`, `tipo_cambio_fuente`, `corredores`,
-`n_minimo_agregados`, `corridas_para_retiro`.
+`n_minimo_agregados`, `corridas_para_retiro`, `recetas` (huella de cada portal), `portales`,
+`duplicados_entre_portales`, `duplicados_umbrales`.

@@ -49,7 +49,7 @@ fuentes:
       teléfono, correo, WhatsApp, matrícula, foto, código interno) y las fotos se descartan al
       leer. Antes de publicar se le escribe a RE/MAX Bolivia.
     notas: >-
-      Laravel con Inertia.js, sin Cloudflare visible (nginx), sin desafío con 12 pedidos espaciados
+      Laravel con Inertia.js, sin Cloudflare visible (nginx), sin desafío con 13 pedidos espaciados
       (2026-12-05). Se lee /search/{venta|alquiler|anticretico}?page=N (20 avisos por página, sin
       tope de páginas en esas rutas; unas 290 páginas por día): la primera página en HTML (el estado
       viene en data-page) y las demás con las cabeceras de Inertia y la recarga parcial documentada
