@@ -107,6 +107,7 @@ def test_un_solo_portal_no_marca_nada() -> None:
     [
         ("Venta Aceptada/Vendida", True),
         ("Alquilado", True),
+        ("Anticrético Realizado", True),
         ("Oferta/Reserva", True),
         ("Activa", False),
         (None, False),

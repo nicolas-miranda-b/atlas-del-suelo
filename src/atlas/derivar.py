@@ -68,8 +68,9 @@ TIPOS_SUELO = frozenset({"terreno", "rural"})
 FUENTE = "Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), listados públicos"
 AVISO = "Precio pedido, no de cierre."
 #: Estado del aviso en el portal que dice que ya no está en oferta (RE/MAX lista avisos «Venta
-#: Aceptada/Vendida», «Alquilado» y «Oferta/Reserva»). No es una venta confirmada: el portal lo dice.
-NO_DISPONIBLE = re.compile(r"vendid|alquilad|reserva|anticresad")
+#: Aceptada/Vendida», «Alquilado», «Anticrético Realizado» y «Oferta/Reserva»). No es una venta
+#: confirmada: el portal lo dice.
+NO_DISPONIBLE = re.compile(r"vendid|alquilad|realizad|reserva|anticresad")
 
 #: Columnas que nunca van a la versión pública, por tabla.
 COLUMNAS_PRIVADAS: dict[str, frozenset[str]] = {
