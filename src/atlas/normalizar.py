@@ -473,7 +473,7 @@ def zona_remax(valor: Any) -> str | None:
 
 
 def coordenada(valor: Any) -> float | None:
-    """Latitud o longitud: número o texto con signo (``"-17.78123456"``)."""
+    """Latitud o longitud: número o texto con signo (``"-10.00012345"``)."""
     if isinstance(valor, bool) or valor is None:
         return None
     try:
