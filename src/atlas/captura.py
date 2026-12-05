@@ -7,7 +7,8 @@ Estados de una corrida:
 * ``error``: se cortó por un error de red, HTTP o de forma del listado;
 * ``bloqueada``: la fuente dijo que no (desafío anti-bot, 403 o ``robots.txt``). No se insiste.
 
-Siempre se agrega una fila en ``corridas``, también cuando la corrida falla.
+Siempre se agrega una fila en ``corridas``, también cuando la corrida falla. Cada portal tiene su
+lector (``c21.LectorC21``, ``remax.LectorRemax``); lo demás es común.
 """
 
 from __future__ import annotations
@@ -19,12 +20,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
-from atlas import almacen, c21
+from atlas import almacen, c21, remax
 from atlas.errores import Bloqueada, ErrorFuente
 from atlas.http import ClienteEducado
 from atlas.robots import VerificadorRobots
+from atlas.saneado import Saneador
 
 
 class EstadoCorrida(StrEnum):
@@ -91,6 +93,12 @@ class Corrida:
         }
 
 
+class _Lector(Protocol):
+    resultados: list[c21.ResultadoOperacion]
+
+    def leer(self) -> list[c21.ResultadoOperacion]: ...
+
+
 def capturar_c21(
     salida: Path,
     cliente: ClienteEducado,
@@ -101,10 +109,45 @@ def capturar_c21(
     progreso: bool = True,
 ) -> Corrida:
     """Corre una captura completa de C21 y la guarda en ``salida``."""
-    inicio = ahora()
-    fecha = almacen.fecha_bolivia(inicio)
     saneador = c21.saneador()
     lector = c21.LectorC21(cliente, VerificadorRobots(cliente), saneador, max_paginas=max_paginas, progreso=progreso)
+    return _capturar("c21", lector, saneador, c21.OPERACIONES, salida, cliente, version_codigo, ahora)
+
+
+def capturar_remax(
+    salida: Path,
+    cliente: ClienteEducado,
+    *,
+    version_codigo: str,
+    ahora: Callable[[], datetime] = almacen.ahora_utc,
+    max_paginas: int | None = None,
+    progreso: bool = True,
+) -> Corrida:
+    """Corre una captura completa de RE/MAX (venta, alquiler y anticrético) y la guarda en ``salida``."""
+    saneador = remax.saneador()
+    lector = remax.LectorRemax(
+        cliente, VerificadorRobots(cliente), saneador, max_paginas=max_paginas, progreso=progreso
+    )
+    return _capturar("remax", lector, saneador, remax.OPERACIONES, salida, cliente, version_codigo, ahora)
+
+
+#: Captura de cada portal con lector.
+CAPTURAS: dict[str, Callable[..., Corrida]] = {"c21": capturar_c21, "remax": capturar_remax}
+
+
+def _capturar(
+    portal: str,
+    lector: _Lector,
+    saneador: Saneador,
+    operaciones_portal: tuple[str, ...],
+    salida: Path,
+    cliente: ClienteEducado,
+    version_codigo: str,
+    ahora: Callable[[], datetime],
+) -> Corrida:
+    """Lee con ``lector``, decide si la corrida quedó completa y la guarda (partición y fila de corridas)."""
+    inicio = ahora()
+    fecha = almacen.fecha_bolivia(inicio)
     estado: EstadoCorrida | None = None
     detalle = ""
     try:
@@ -129,7 +172,7 @@ def capturar_c21(
         }
         for r in resultados
     ]
-    leidas_todas = len(resultados) == len(c21.OPERACIONES)
+    leidas_todas = len(resultados) == len(operaciones_portal)
     completa = estado is None and leidas_todas and all(op["completa"] for op in operaciones)
     if estado is None:
         estado = EstadoCorrida.OK if completa else EstadoCorrida.PARCIAL
@@ -138,14 +181,14 @@ def capturar_c21(
     avisos = [aviso for r in resultados for _, aviso in sorted(r.avisos.items())]
 
     particion_escrita, archivo_bytes, sha256 = False, 0, ""
-    vigente = almacen.corrida_vigente(salida, "c21", fecha)
+    vigente = almacen.corrida_vigente(salida, portal, fecha)
     if avisos and almacen.al_menos_tan_completa(completa, len(avisos), vigente):
         datos = almacen.codificar_avisos(avisos)
-        almacen.escribir_atomico(almacen.ruta_avisos(salida, "c21", fecha), datos)
+        almacen.escribir_atomico(almacen.ruta_avisos(salida, portal, fecha), datos)
         particion_escrita, archivo_bytes, sha256 = True, len(datos), hashlib.sha256(datos).hexdigest()
 
     corrida = Corrida(
-        portal="c21",
+        portal=portal,
         fecha=fecha,
         inicio=inicio,
         fin=ahora(),

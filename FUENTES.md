@@ -12,7 +12,7 @@ retire. El detalle técnico de cada fuente, con la fecha en que se comprobó, es
 | Fuente | Estado | Se publica lo derivado | Comprobado |
 |---|---|---|---|
 | Century 21 Bolivia (c21.com.bo) | Activa | A confirmar con C21 antes de publicar | 2026-12-03 (listado) y 2026-12-04 (fichas) |
-| RE/MAX Bolivia (remax.bo) | Pendiente: no se lee | — | 2026-12-03 |
+| RE/MAX Bolivia (remax.bo) | Activa (listado) | A confirmar con RE/MAX antes de publicar | 2026-12-05 (listado y una ficha) |
 | InfoCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | UltraCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | Banco Central de Bolivia (tipo de cambio) | Activa, de referencia | Sí (la serie oficial) | 2026-12-03 |
@@ -44,8 +44,25 @@ Los teléfonos y correos escritos dentro de un texto libre (título o descripci�
 
 ### RE/MAX Bolivia
 
-`robots.txt` permite todo, pero su API la arma el navegador y todavía no está ubicada, y no se
-encontraron términos de uso. **No se lee nada** hasta ubicar una API pública y revisar sus términos.
+**Base.** Su `robots.txt` dice `User-agent: *` / `Allow: /` y declara el sitemap. No se encontraron
+términos de uso (ni en el sitio, ni en el sitemap, ni en el código de la página). El listado es la
+página pública del buscador (`/search/venta`, `/search/alquiler`, `/search/anticretico`), sin clave ni
+sesión: el sitio está hecho con Laravel e Inertia.js, que manda el estado de la página como JSON dentro
+del HTML, y las páginas siguientes se piden como las pide el navegador (con las cabeceras de Inertia).
+Antes de publicar se le escribe a RE/MAX Bolivia.
+
+**Cómo se pide.** Un pedido por vez, con al menos 4 s entre pedidos (las páginas pesan unos 500 KB),
+con el mismo User-Agent del programa. Un desafío anti-bot, un 403, un 429 o un `robots.txt` que
+prohíbe detienen la corrida, que queda incompleta: no se reintenta un 429, no se cambia de User-Agent,
+no se rotan IPs ni se usan navegadores.
+
+| Se lee | Qué se guarda | Qué no se guarda nunca |
+|---|---|---|
+| **Listado** (una vez por día, todo el país, venta, alquiler y anticrético; unas 290 páginas) | Por lista blanca: precio pedido y moneda, la marca de precio oculto, operación, tipo, m² construidos y de terreno, dormitorios, baños, estado del aviso («Activa», «Vendida», «Alquilado», «Reserva»...), departamento, ciudad y zona, coordenada y calles (solo en privado), fecha de alta, oficina que publica (franquicia: id y nombre, el nombre solo en privado) y el tipo de cambio que muestra el portal (solo para auditar: nunca se usa para convertir) | Nombre, teléfono, correo, WhatsApp, matrícula, foto, id o código interno del asesor; el **código MLS y el enlace a la ficha**, porque los dos empiezan con el código interno del asesor; fotos y videos (solo cuántos hay); cualquier campo nuevo que el portal agregue (se descarta y se cuenta) |
+| **Ficha** | No se lee todavía (ver `docs/metodo.md` §23) | — |
+
+Sin enlace a la ficha, una unidad de RE/MAX en el sitio no lleva enlace al aviso. Una unidad publicada
+en los dos portales se cuenta una vez (`docs/metodo.md` §24).
 
 ### InfoCasas
 

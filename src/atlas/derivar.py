@@ -18,6 +18,12 @@ Lee ``avistamientos/``, ``versiones/``, ``corridas/`` y ``tipo_cambio/`` de la c
 **Retiro.** Un aviso se da por retirado cuando pasan 3 corridas **completas** sin verlo. Una
 corrida incompleta (o un día sin corrida) no cuenta: un aviso que falta en ella sigue ``ausente``.
 
+**Dos portales.** Las banderas de coordenada se calculan dentro de cada portal (cada uno geocodifica
+a su modo). Una unidad publicada en C21 y en RE/MAX se marca como posible duplicado
+(:mod:`atlas.duplicados`) y cuenta una sola vez en la oferta y en los proyectos, sin borrar ninguna fila.
+Un aviso que el portal marca vendido, alquilado o reservado (``bandera_no_disponible``) sigue en la
+tabla pero no cuenta como oferta.
+
 **Local y público.** La base local lleva columnas privadas (coordenada exacta, título, calle,
 nombre de oficina) para el explorador. Con ``publico=True`` se escriben las mismas tablas sin
 ninguna columna de :data:`COLUMNAS_PRIVADAS` (la ubicación queda como celda H3 de resolución 9).
@@ -28,6 +34,7 @@ Determinista: los mismos insumos (y la misma caché del lector) dan las mismas f
 from __future__ import annotations
 
 import bisect
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -38,7 +45,8 @@ from typing import Any
 import duckdb
 import pyarrow as pa
 
-from atlas import __version__, corredores, encabezados, fichas, huella, lector, proyectos
+from atlas import __version__, corredores, duplicados, encabezados, fichas, huella, lector, proyectos
+from atlas.normalizar import sin_acentos
 
 VERSION_ESQUEMA = "1"
 CORRIDAS_PARA_RETIRO = 3
@@ -57,8 +65,12 @@ OFICINAS_CENTROIDE = 3
 TIPOS_CONSTRUIDOS = frozenset({"departamento", "casa", "local", "oficina", "edificio", "galpon"})
 TIPOS_SUELO = frozenset({"terreno", "rural"})
 
-FUENTE = "Century 21 Bolivia (c21.com.bo), listado público"
+FUENTE = "Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), listados públicos"
 AVISO = "Precio pedido, no de cierre."
+#: Estado del aviso en el portal que dice que ya no está en oferta (RE/MAX lista avisos «Venta
+#: Aceptada/Vendida», «Alquilado», «Anticrético Realizado» y «Oferta/Reserva»). No es una venta
+#: confirmada: el portal lo dice.
+NO_DISPONIBLE = re.compile(r"vendid|alquilad|realizad|reserva|anticresad")
 
 #: Columnas que nunca van a la versión pública, por tabla.
 COLUMNAS_PRIVADAS: dict[str, frozenset[str]] = {
@@ -133,7 +145,10 @@ ESQUEMA_AVISOS = pa.schema(
         ("bandera_terreno_usd_m2", pa.bool_()),
         ("bandera_usd_m2_fuera_de_rango", pa.bool_()),
         ("bandera_salto_absurdo", pa.bool_()),
+        ("bandera_no_disponible", pa.bool_()),
         ("apto_agregados", pa.bool_()),
+        ("posible_duplicado", pa.bool_()),
+        ("duplicado_de", pa.string()),
         ("id_proyecto", pa.string()),
         ("motivo_union", pa.string()),
         ("motivo_sin_asignar", pa.string()),
@@ -426,6 +441,8 @@ class ResumenDerivar:
     proyectos_por_corredor: Counter[str] = field(default_factory=Counter)
     sin_asignar: Counter[str] = field(default_factory=Counter)
     oferta_filas: int = 0
+    duplicados: int = 0
+    no_disponibles: int = 0
     publico: bool = False
 
 
@@ -451,6 +468,10 @@ def resumen_markdown(resumen: ResumenDerivar) -> str:
     lineas.append(f"- Proyectos: {resumen.proyectos} ({por_corredor or 'ninguno en un corredor'})")
     lineas.append("- Sin asignar: " + ", ".join(f"{k}: {v}" for k, v in sorted(resumen.sin_asignar.items())))
     lineas.append(f"- Filas de oferta por corredor y mes: {resumen.oferta_filas}")
+    lineas.append(
+        f"- Posibles duplicados entre portales (cuentan una vez): {resumen.duplicados}; "
+        f"marcados no disponibles por el portal: {resumen.no_disponibles}"
+    )
     lineas.append(
         "- Versión " + ("pública (sin columnas privadas)" if resumen.publico else "local (con columnas privadas)")
     )
@@ -507,9 +528,14 @@ def rango_aplica(fila: dict[str, Any]) -> bool:
     )
 
 
+def no_disponible(estado_portal: str | None) -> bool:
+    """El portal dice que el aviso ya no está en oferta (vendido, alquilado o reservado)."""
+    return bool(estado_portal and NO_DISPONIBLE.search(sin_acentos(estado_portal)))
+
+
 def apto_agregados(fila: dict[str, Any]) -> bool:
     """Tiene USD/m² y ninguna bandera. Tras un salto absurdo, solo si el rango confirma el precio actual."""
-    if fila["usd_m2"] is None:
+    if fila["usd_m2"] is None or fila.get("bandera_no_disponible"):
         return False
     if fila["bandera_moneda_dudosa"] or fila["bandera_terreno_usd_m2"] or fila["bandera_usd_m2_fuera_de_rango"]:
         return False
@@ -517,13 +543,17 @@ def apto_agregados(fila: dict[str, Any]) -> bool:
 
 
 def _coordenadas(filas: list[dict[str, Any]]) -> None:
-    """Banderas de coordenada que dependen de los demás avisos (centroides compartidos)."""
-    oficinas: dict[tuple[float, float], set[str]] = defaultdict(set)
-    zonas: dict[tuple[float, float], set[str]] = defaultdict(set)
-    avisos: Counter[tuple[float, float]] = Counter()
+    """Banderas de coordenada que dependen de los demás avisos (centroides compartidos).
+
+    Se miran dentro de cada portal: cada uno ubica y nombra las zonas a su modo, y un edificio publicado en
+    los dos portales no es un centroide.
+    """
+    oficinas: dict[tuple[str, float, float], set[str]] = defaultdict(set)
+    zonas: dict[tuple[str, float, float], set[str]] = defaultdict(set)
+    avisos: Counter[tuple[str, float, float]] = Counter()
     for fila in filas:
         if fila["calidad_geo"] == "ok" and fila["lat"] is not None:
-            punto = (round(fila["lat"], 5), round(fila["lon"], 5))
+            punto = (fila["portal"], round(fila["lat"], 5), round(fila["lon"], 5))
             fila["_punto"] = punto
             avisos[punto] += 1
             oficinas[punto].add(fila["id_oficina"] or "?")
@@ -670,6 +700,7 @@ def derivar(
         )
         _banderas(fila)
         fila["bandera_salto_absurdo"] = (fila["portal"], fila["id_aviso"]) in saltos
+        fila["bandera_no_disponible"] = no_disponible(fila.get("estado_portal"))
         fila["apto_agregados"] = apto_agregados(fila)
 
     # Lo que las reglas (título y descripción) no resuelven va al lector de modelo (con caché y tope).
@@ -748,11 +779,16 @@ def derivar(
         else:
             fila["extraido_por"] = None
 
+    # Duplicados entre portales (con los dormitorios ya corregidos): el que no cuenta no entra a proyectos.
+    resumen.duplicados = duplicados.marcar(filas)
+    resumen.no_disponibles = sum(1 for f in filas if f["bandera_no_disponible"])
+
     # Proyectos.
     agrupables = [
         proyectos.AvisoAgrupable(
             clave=f"{f['portal']}:{f['id_aviso']}",
             candidato=_es_candidato(f),
+            fuera="duplicado_entre_portales" if f["duplicado_de"] else None,
             coordenada_util=f["coordenada_util"],
             lat=f["lat"],
             lon=f["lon"],
@@ -817,6 +853,8 @@ def derivar(
         "version_reglas": encabezados.VERSION_REGLAS,
         "version_prompt": lector.VERSION_PROMPT,
         "receta_hash": huella.RECETA_HASH,
+        "recetas": ", ".join(f"{p}: {h}" for p, h in sorted(huella.RECETA_HASH_POR_PORTAL.items())),
+        "portales": ", ".join(sorted({f["portal"] for f in filas})),
         "lector": elegido.modelo,
         "publico": "si" if publico else "no",
         "fuente": FUENTE,
@@ -827,6 +865,9 @@ def derivar(
         "corredores": ", ".join(f"{c.id} ({c.estado})" for c in lista_corredores),
         "n_minimo_agregados": str(N_MINIMO),
         "corridas_para_retiro": str(CORRIDAS_PARA_RETIRO),
+        "duplicados_entre_portales": str(resumen.duplicados),
+        "duplicados_umbrales": f"{duplicados.DISTANCIA_M:g} m, m² ±{duplicados.TOLERANCIA_M2:.0%}, "
+        f"USD ±{duplicados.TOLERANCIA_PRECIO:.0%}",
     }
     tablas["meta"] = pa.Table.from_pylist([{"clave": k, "valor": v} for k, v in meta.items()], schema=ESQUEMA_META)
     if publico:
@@ -919,7 +960,9 @@ def _oferta_corredor_mes(con: duckdb.DuckDBPyConnection) -> pa.Table:
                         when o.moneda = 'BOB' then o.precio / o.bob_por_usd end as precio_usd,
                    a.m2_base
             from obs o join _avisos a on a.portal = o.portal and a.id_aviso = o.id_aviso
+            -- Una unidad en dos portales cuenta una vez; lo que el portal marca vendido o reservado, no cuenta.
             where a.corredor is not null and a.operacion is not null
+              and a.duplicado_de is null and not coalesce(a.bandera_no_disponible, false)
         ),
         conusd as (
             -- La observación del mes con un precio implausible (un error de tipeo ya corregido) no entra.

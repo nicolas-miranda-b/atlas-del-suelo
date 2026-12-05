@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, tipo_cambio
+from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, remax, tipo_cambio
 from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
 
@@ -41,10 +41,10 @@ def _a_salidas_del_paso(clave: str, valor: str) -> None:
             archivo.write(f"{clave}={valor}\n")
 
 
-def _humo(_: argparse.Namespace) -> int:
+def _humo(args: argparse.Namespace) -> int:
     with ClienteEducado(reintentos=PoliticaReintentos(max_intentos=1)) as cliente:
-        filas, paso = humo.correr(cliente)
-    texto = humo.markdown(filas, paso)
+        filas, paso = humo.correr(cliente, args.portal)
+    texto = humo.markdown(filas, paso, args.portal)
     print(texto)
     _al_resumen_del_job(texto)
     return 0 if paso else 2
@@ -57,8 +57,11 @@ def _capturar(args: argparse.Namespace) -> int:
         print(f"{fuente.id}: estado {fuente.estado.value}; no se lee (ver config/fuentes.yaml)", file=sys.stderr)
         return 2
     print(f"Capturando {fuente.nombre} en {args.salida}", flush=True)
-    with ClienteEducado(min_intervalo=args.pausa) as cliente:
-        corrida = captura.capturar_c21(
+    # RE/MAX: páginas pesadas, pausa mayor por omisión, y un 429 no se reintenta (detiene la corrida).
+    pausa = args.pausa if args.pausa is not None else (remax.PAUSA if fuente.id == "remax" else 3.0)
+    reintentos = remax.REINTENTOS if fuente.id == "remax" else PoliticaReintentos()
+    with ClienteEducado(min_intervalo=pausa, reintentos=reintentos) as cliente:
+        corrida = captura.CAPTURAS[fuente.id](
             args.salida, cliente, version_codigo=version_codigo(), max_paginas=args.max_paginas
         )
     texto = captura.resumen_markdown(corrida)
@@ -299,19 +302,22 @@ def construir_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"atlas {__version__}")
     sub = parser.add_subparsers(dest="comando", required=True)
 
-    p = sub.add_parser("humo", help="dos pedidos a C21 para saber si el runner pasa")
+    p = sub.add_parser("humo", help="dos pedidos (robots.txt y el listado) para saber si el runner pasa")
+    p.add_argument("--portal", choices=sorted(captura.CAPTURAS), default="c21")
     p.set_defaults(funcion=_humo)
 
     p = sub.add_parser("capturar", help="captura diaria de un portal")
-    p.add_argument("--portal", required=True, choices=["c21"])
+    p.add_argument("--portal", required=True, choices=sorted(captura.CAPTURAS))
     p.add_argument("--salida", required=True, type=Path, help="carpeta raíz (crudo/ y corridas/ van adentro)")
     p.add_argument("--max-paginas", type=int, default=None, help="tope de páginas por operación (para pruebas)")
-    p.add_argument("--pausa", type=float, default=3.0, help="segundos mínimos entre pedidos (por omisión 3)")
+    p.add_argument(
+        "--pausa", type=float, default=None, help="segundos mínimos entre pedidos (por omisión 3; RE/MAX, 4)"
+    )
     p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION)
     p.set_defaults(funcion=_capturar)
 
     p = sub.add_parser("estado-hoy", help="completa | incompleta | falta, para la repesca")
-    p.add_argument("--portal", required=True, choices=["c21"])
+    p.add_argument("--portal", required=True, choices=sorted(captura.CAPTURAS))
     p.add_argument("--salida", required=True, type=Path)
     p.set_defaults(funcion=_estado_hoy)
 

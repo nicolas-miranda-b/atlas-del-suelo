@@ -15,9 +15,9 @@ deciden dónde lanzar su próximo proyecto, con qué mezcla de unidades y contra
 ## Estado
 
 **Etapa 2: normalización.** Una corrida diaria lee Century 21 Bolivia en todo el país (venta y
-alquiler), la sanea con una lista blanca y la guarda en un repositorio privado del crudo:
+alquiler) y, desde el 5-dic-2026, RE/MAX Bolivia (venta, alquiler y anticrético), la sanea con una lista blanca y la guarda en un repositorio privado del crudo:
 
-- `crudo/portal=c21/fecha=AAAA-MM-DD/avisos.jsonl.zst`: un aviso saneado por línea;
+- `crudo/portal={c21,remax}/fecha=AAAA-MM-DD/avisos.jsonl.zst`: un aviso saneado por línea;
 - `corridas/fecha=AAAA-MM-DD/corridas.parquet`: una fila por corrida, con el total que declara el
   portal, los avisos vistos y si la corrida quedó completa.
 
@@ -69,8 +69,8 @@ Todavía no se publican datos. Qué se lee de cada portal, qué se publica y có
 normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
 
 ```
-atlas humo                                    # dos pedidos: ¿el runner llega a C21 sin desafío?
-atlas capturar --portal c21 --salida <dir>    # la captura del día
+atlas humo --portal c21                       # dos pedidos: ¿el runner llega al portal sin desafío? (c21 | remax)
+atlas capturar --portal c21 --salida <dir>    # la captura del día (c21 | remax)
 atlas estado-hoy --portal c21 --salida <dir>  # completa | incompleta | falta (para la repesca)
 atlas normalizar --crudo <dir> --datos <dir> --privado <dir>  # lo pendiente; --desde reconstruye
 atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
@@ -112,7 +112,7 @@ corridas (que en un repositorio público son públicos) muestran conteos, nunca 
 | Fuente | Estado | Por qué |
 |---|---|---|
 | Century 21 Bolivia | Activa (publicación a confirmar con C21) | `robots.txt` permite el listado; JSON público sin clave |
-| RE/MAX Bolivia | Pendiente | La API no está ubicada todavía |
+| RE/MAX Bolivia | Activa desde el 5-dic-2026 (publicación a confirmar con RE/MAX) | `robots.txt` permite todo; el listado es la página pública del buscador (Inertia.js), sin clave |
 | InfoCasas | Bloqueada | Sus condiciones prohíben copiar sin permiso escrito |
 | UltraCasas | Bloqueada | Respondió 403: no se insiste |
 
