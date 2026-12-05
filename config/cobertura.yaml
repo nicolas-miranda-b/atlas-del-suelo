@@ -1,0 +1,300 @@
+# Cobertura: cifras oficiales y gremiales contra las que se mide qué parte del mercado ve el Atlas.
+#
+# Cada cifra dice su valor, su unidad, si es un flujo (lo de un período) o un stock (lo que hay en un
+# momento), su período, su ámbito, qué cubre, de qué documento sale y dónde está (hoja y celda, página,
+# cuadro), cuándo se consultó y su estado:
+#   - verificado: se leyó en el documento original (el archivo descargado, con su sha256);
+#   - por_verificar: se leyó en prensa o en una página que cita el documento, no en el original; la nota
+#     dice por qué.
+# Solo cifras publicadas: nada reconstruido de datos que el INE no publica. Los archivos leídos no van
+# al repositorio: se citan con URL, ubicación y sha256. Esquema: src/atlas/cobertura.py; método y límites:
+# docs/metodo.md §23.
+
+version: 1
+
+# Qué avisos del Atlas cuentan como «municipio de Santa Cruz de la Sierra». El portal llama «municipio»
+# a la zona de la ciudad (Norte, Equipetrol...), no al municipio: se cuenta lo de estas zonas del
+# departamento de Santa Cruz y se deja fuera Urubó (municipio de Porongo) y lo de otras provincias.
+ambito_atlas:
+  nombre: Municipio de Santa Cruz de la Sierra
+  municipio_oficial: Santa Cruz de la Sierra
+  departamento: Santa Cruz
+  zonas_portal: [Norte, Este, Equipetrol, Sur, Oeste, Centro, Ciudadelas, Las Palmas, Parque Industrial]
+  nota: >-
+    Las zonas del portal son de la ciudad; los bordes de «Norte» y «Este» pueden pasar a Warnes o a
+    Cotoca, y el portal no lo distingue (por verificar con la coordenada de cada aviso).
+
+documentos:
+  ine_anuario_2024_4060101:
+    titulo: >-
+      Anuario Estadístico 2024, cuadro 4.06.01.01: Bolivia, superficie registrada en permisos de
+      construcción según departamento y municipio, 2015-2024
+    editor: Instituto Nacional de Estadística (INE), con datos de los Gobiernos Autónomos Municipales
+    url: "https://anuario.ine.gob.bo/2024/documentos/406/4060101.xlsx"
+    pagina: "https://anuario.ine.gob.bo/2024/paginas/cap04.html"
+    publicado: "xlsx modificado el 2025-09-02 (metadatos del archivo)"
+    consultado_el: 2026-12-05
+    sha256: cab954d570a232e579df76fa1bef8f014cee32360ec14507d29d9620d1c5061e
+  ine_superficie_tramite_2008_2026:
+    titulo: >-
+      Bolivia: superficie registrada en permisos de construcción desagregada por tipo de trámite, según
+      año y mes, 2008-2026
+    editor: Instituto Nacional de Estadística (INE), con datos de los Gobiernos Autónomos Municipales
+    url: "https://nube.ine.gob.bo/index.php/s/Ys6tEPQpLWYR4ba/download"
+    pagina: "https://www.ine.gob.bo/index.php/estadisticas-economicas/construccion/permisos-de-construccion-cuadros-estadisticos/"
+    publicado: "xls guardado el 2026-11-20 (metadatos del archivo); solo el total nacional, sin ciudades"
+    consultado_el: 2026-12-05
+    sha256: 1b6714417481749018771fd886252162f663c008a32f207aa0dd6088145563a6
+  cadecocruz_ceed_81:
+    titulo: "Informe CEED 81, reporte especial «Santa Cruz en el mapa constructor nacional»"
+    editor: Centro de Estudios Económicos y Desarrollo (CEED) de CADECOCRUZ
+    url: "https://cadecocruz.org.bo/descargas/ceed/ceed-81.pdf"
+    pagina: "https://cadecocruz.org.bo/index.php?op=702"
+    publicado: "2026-09-23 (fecha impresa en cada página)"
+    consultado_el: 2026-12-05
+    sha256: 1b4b3cc4283415d7fa7a833ed37b3cb9eb29280db37d2bca44798ab08b50390a
+  construmarket_censo_2024:
+    titulo: "Santa Cruz concentra un tercio de la actividad constructiva del país"
+    editor: Construmarket (prensa del sector), citando el Censo de Obras 2024 del Observatorio Urbano de CADECOCRUZ
+    url: "https://construmarket.com.bo/construccion/santa-cruz-concentra-un-tercio-de-la-actividad-constructiva-del-pais/"
+    pagina: null
+    publicado: "2025-09-25"
+    consultado_el: 2026-12-05
+    sha256: null
+  cadecocruz_nota_2022:
+    titulo: "La construcción no recupera los niveles prepandemia y vuelve a las cifras de 2012"
+    editor: CADECOCRUZ (nota de El Deber reproducida en su sitio), citando el Censo de Obras 2021
+    url: "https://cadecocruz.org.bo/index.php?nw=8207&op=51"
+    pagina: null
+    publicado: "julio de 2022 (sin fecha en la página; la ruta de la imagen dice 2022-07-12)"
+    consultado_el: 2026-12-05
+    sha256: null
+
+cifras:
+  # ---- INE: permisos de construcción, municipio de Santa Cruz de la Sierra (flujo anual) ---- #
+  permisos_scz_2024:
+    nombre: Superficie registrada en permisos de construcción, municipio de Santa Cruz de la Sierra, 2024
+    valor: 478502.04
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2024"
+    ambito: Municipio de Santa Cruz de la Sierra
+    municipio: Santa Cruz de la Sierra
+    cubre: &cubre_ine >-
+      Todo uso (residencial y no residencial) y todo trámite: aprobaciones, ampliaciones,
+      remodelaciones, levantamientos, relevamientos, refuncionalizaciones, sustituciones, legalizaciones
+      y regularizaciones. Superficie aprobada para construir, no la vendible. El cuadro publicado no
+      separa vivienda multifamiliar ni obra nueva.
+    preliminar: true
+    comparar: true
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente:
+      documento: ine_anuario_2024_4060101
+      ubicacion: "hoja 4060101, celda L45 (fila «Santa Cruz de la Sierra», columna «2024(p)»); notas en B58-B68"
+  permisos_scz_2023:
+    nombre: Superficie registrada en permisos de construcción, municipio de Santa Cruz de la Sierra, 2023
+    valor: 637438.1
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2023"
+    ambito: Municipio de Santa Cruz de la Sierra
+    municipio: Santa Cruz de la Sierra
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda K45 (columna «2023(p)»)"}
+  permisos_scz_2022:
+    nombre: Superficie registrada en permisos de construcción, municipio de Santa Cruz de la Sierra, 2022
+    valor: 493189.671
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2022"
+    ambito: Municipio de Santa Cruz de la Sierra
+    municipio: Santa Cruz de la Sierra
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda J45 (columna «2022(p)»)"}
+  permisos_scz_2021:
+    nombre: Superficie registrada en permisos de construcción, municipio de Santa Cruz de la Sierra, 2021
+    valor: 238642.61
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2021"
+    ambito: Municipio de Santa Cruz de la Sierra
+    municipio: Santa Cruz de la Sierra
+    cubre: *cubre_ine
+    preliminar: false
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda I45 (columna «2021»)"}
+  permisos_scz_2020:
+    nombre: Superficie registrada en permisos de construcción, municipio de Santa Cruz de la Sierra, 2020
+    valor: 250805.36
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2020"
+    ambito: Municipio de Santa Cruz de la Sierra
+    municipio: Santa Cruz de la Sierra
+    cubre: *cubre_ine
+    preliminar: false
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda H45 (columna «2020»)"}
+
+  # ---- INE: otros ámbitos, para contexto (no se comparan) ---- #
+  permisos_conurbacion_scz_2024:
+    nombre: Superficie registrada en permisos de construcción, conurbación de Santa Cruz, 2024
+    valor: 913119.618
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2024"
+    ambito: >-
+      Fila «Santa Cruz» del cuadro: Santa Cruz de la Sierra, Montero, La Guardia, Warnes, Cotoca, Porongo
+      y El Torno (no es todo el departamento)
+    municipio: null
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda L44 (fila «Santa Cruz(8)»); nota (8) en B67"}
+  permisos_la_paz_2024:
+    nombre: Superficie registrada en permisos de construcción, Nuestra Señora de La Paz, 2024
+    valor: 437507.12
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2024"
+    ambito: Municipio de Nuestra Señora de La Paz
+    municipio: Nuestra Señora de La Paz
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda L18"}
+  permisos_el_alto_2024:
+    nombre: Superficie registrada en permisos de construcción, El Alto, 2024
+    valor: 119437.35
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2024"
+    ambito: Municipio de El Alto (distritos 1-8, 12 y 14; los 9, 10, 11 y 13 sin información)
+    municipio: El Alto
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda L19; nota (2) en B61"}
+  permisos_cochabamba_2024:
+    nombre: Superficie registrada en permisos de construcción, Cercado (Cochabamba), 2024
+    valor: 336770.62
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2024"
+    ambito: Municipio de Cercado (ciudad de Cochabamba)
+    municipio: Cochabamba
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_anuario_2024_4060101, ubicacion: "hoja 4060101, celda L26"}
+  permisos_bolivia_2025:
+    nombre: Superficie registrada en permisos de construcción, total de los 24 municipios informantes, 2025
+    valor: 2142042.09168
+    unidad: m2
+    magnitud: flujo_anual
+    periodo: "2025"
+    ambito: >-
+      Las 9 capitales y las conurbaciones de La Paz, Cochabamba y Santa Cruz (24 municipios); la serie
+      mensual no se publica por municipio
+    municipio: null
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_superficie_tramite_2008_2026, ubicacion: "hoja «Sup.porTipodeTrám.segúnAñoyMes», celda C244 (fila «2025(p)», columna TOTAL); notas en C268-C275"}
+  permisos_bolivia_2026_ene_sep:
+    nombre: Superficie registrada en permisos de construcción, total de los 24 municipios informantes, enero a septiembre de 2026
+    valor: 903631.4281352
+    unidad: m2
+    magnitud: flujo_parcial
+    periodo: "2026-01/2026-09"
+    ambito: Las 9 capitales y las conurbaciones de La Paz, Cochabamba y Santa Cruz (24 municipios)
+    municipio: null
+    cubre: *cubre_ine
+    preliminar: true
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    fuente: {documento: ine_superficie_tramite_2008_2026, ubicacion: "hoja «Sup.porTipodeTrám.segúnAñoyMes», celda C258 (fila «2026(p)»: suma de enero a septiembre, filas 259-267)"}
+
+  # ---- CADECOCRUZ ---- #
+  participacion_scz_permisos:
+    nombre: Participación del departamento de Santa Cruz en los m² autorizados del país
+    valor: 40
+    unidad: porcentaje
+    magnitud: participacion
+    periodo: "series históricas del INE (sin año preciso)"
+    ambito: Departamento de Santa Cruz (municipios informantes) sobre el total nacional informante
+    municipio: null
+    cubre: "Texto: «Santa Cruz concentra alrededor del 40% del total de metros cuadrados autorizados a nivel nacional»."
+    preliminar: false
+    comparar: false
+    estado: verificado
+    verificado_el: 2026-12-05
+    nota: >-
+      Es «alrededor del 40 %». Con el cuadro 4.06.01.01 del INE da 33 % en 2022, 37 % en 2023 y 35 % en
+      2024 (fila «Santa Cruz» sobre «TOTAL»).
+    fuente: {documento: cadecocruz_ceed_81, ubicacion: "página 2, sección «Rol protagónico de Santa Cruz en el mapa constructor del país»"}
+  censo_obras_2024:
+    nombre: Superficie en construcción del Censo de Obras 2024 (Observatorio Urbano de CADECOCRUZ)
+    valor: 1054904
+    unidad: m2
+    magnitud: stock
+    periodo: "2024"
+    ambito: >-
+      Área metropolitana de Santa Cruz (en 2021 el censo cubría la capital, Warnes, La Guardia, Cotoca y
+      el Urubó; para 2024 no está dicho)
+    municipio: null
+    cubre: >-
+      2.036 obras en construcción de todo uso, públicas y privadas; no incluye pavimento, canales ni otras
+      obras civiles. Superficie construida, no la vendible.
+    preliminar: false
+    comparar: true
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      Leída en prensa, no en el informe del Observatorio Urbano: el informe del censo no está publicado en
+      línea (no aparece en los boletines ni en los informes del CEED de CADECOCRUZ consultados). Otra nota
+      (Visión 360, 5-mar-2025) da la misma superficie; la fecha del relevamiento (octubre y noviembre de
+      2024) sale de prensa, sin confirmar.
+    fuente: {documento: construmarket_censo_2024, ubicacion: "texto de la nota, párrafo del Censo de Obras 2024"}
+  censo_obras_2021:
+    nombre: Superficie construida del Censo de Obras 2021 (Observatorio Urbano de CADECOCRUZ)
+    valor: 1011615
+    unidad: m2
+    magnitud: stock
+    periodo: "2021"
+    ambito: Zona metropolitana de Santa Cruz
+    municipio: null
+    cubre: Superficie de las obras en construcción relevadas; según la nota, igual a la de 2012.
+    preliminar: false
+    comparar: false
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      Leída en una nota de prensa reproducida en el sitio de CADECOCRUZ, no en el informe del censo. La
+      misma nota da cifras municipales de permisos (p. ej., 1.966.700 m² en 2019) que no coinciden con
+      las del INE (292.377 m² en 2019, celda G45 del cuadro 4.06.01.01): no se usan.
+    fuente: {documento: cadecocruz_nota_2022, ubicacion: "texto de la nota, párrafo del Censo de Obras"}

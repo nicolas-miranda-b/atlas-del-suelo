@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from atlas import almacen, corredores
 
 if TYPE_CHECKING:
+    from atlas.cobertura import Cobertura
     from atlas.normativa import Zona
 
 VERSION = 1
@@ -369,6 +370,67 @@ class CasoResidualWeb(_Modelo):
 CasoParidadWeb = Annotated[CasoCapacidadWeb | CasoResidualWeb, Field(discriminator="tipo")]
 
 
+# ---- Cobertura (etapa 6): clave agregada a la versión 1 -------------------------------------- #
+
+
+class EtapaCoberturaWeb(_Modelo):
+    unidades: int = Field(ge=0)
+    m2: int = Field(ge=0)
+
+
+class OfertaCoberturaWeb(_Modelo):
+    portales: list[str]
+    unidades: int = Field(ge=0, description="avisos activos de departamentos en venta nuevos (no es inventario)")
+    m2: int = Field(ge=0, description="m² construidos de esos avisos (los plausibles)")
+    por_etapa: dict[Literal["preventa", "en_obra", "a_estrenar"], EtapaCoberturaWeb]
+    unidades_sin_m2: int = Field(ge=0)
+    sin_etapa: int = Field(ge=0, description="avisos sin etapa: no cuentan")
+    m2_sin_etapa: int = Field(ge=0)
+    varias_tipologias: int = Field(ge=0)
+    duplicados_descontados: int | None = Field(ge=0, description="null si la base no marca repetidos")
+
+
+class CifraCoberturaWeb(_Modelo):
+    clave: str
+    nombre: str
+    valor: float | None
+    unidad: Literal["m2", "obras", "permisos", "porcentaje"]
+    magnitud: Literal["flujo_anual", "flujo_parcial", "stock", "participacion"]
+    periodo: str
+    ambito: str
+    cubre: str
+    preliminar: bool
+    estado: EstadoRegla
+    verificado_el: Fecha | None = Field(pattern=_FECHA)
+    fuente: str
+    url: str
+    ubicacion: str = Field(description="hoja y celda, página o cuadro del documento")
+    consultado_el: Fecha = Field(pattern=_FECHA)
+    nota: str | None
+
+
+class ComparacionCoberturaWeb(_Modelo):
+    cifra: str = Field(description="clave de la cifra comparada")
+    estado: EstadoRegla
+    razon: float | None = Field(description="m² del Atlas / m² de la cifra; orden de magnitud, no cobertura")
+    orden: str | None = Field(description="potencia de 10 más cercana, «≈ 1/10»")
+    meses: float | None = Field(description="contra un flujo anual: a cuántos meses de ese flujo equivale")
+    razon_con_sin_etapa: float | None = Field(description="la razón si los avisos sin etapa también fueran nuevos")
+    explicacion: str
+
+
+class CoberturaWeb(_Modelo):
+    aviso: str
+    fecha_datos: str
+    ambito: str
+    zonas_portal: list[str]
+    atlas: OfertaCoberturaWeb
+    cifras: list[CifraCoberturaWeb]
+    comparaciones: list[ComparacionCoberturaWeb]
+    sin_comparable: str | None
+    limites: list[str]
+
+
 class AtlasWeb(_Modelo):
     """``atlas.json``, versión 1. Los cambios futuros solo agregan claves."""
 
@@ -391,6 +453,8 @@ class AtlasWeb(_Modelo):
     lote_supuestos: LoteSupuestosWeb | None = None
     lotes_ejemplo: list[LoteEjemploWeb] | None = None
     casos_paridad: list[CasoParidadWeb] | None = None
+    # Cobertura (etapa 6), agregada a la versión 1: nula sin config/cobertura.yaml.
+    cobertura: CoberturaWeb | None = None
 
 
 def esquema_json() -> dict[str, Any]:
@@ -695,16 +759,37 @@ def _lote(zonas: Mapping[str, Zona] | None, unidades: Sequence[Mapping[str, Any]
     return lote_web.seccion(zonas, unidades)
 
 
+def _cobertura(base: Path, cobertura: Cobertura | None) -> dict[str, Any]:
+    """La clave ``cobertura`` (vacía sin ``config/cobertura.yaml``), ver ``docs/metodo.md`` §23."""
+    if cobertura is None:
+        return {}
+    from atlas import cobertura as modulo
+
+    return {"cobertura": modulo.seccion_web(modulo.medir(base, cobertura.ambito_atlas), cobertura)}
+
+
+def _cobertura_ejemplo(unidades: list[dict[str, Any]], fecha: date, cobertura: Cobertura | None) -> dict[str, Any]:
+    """En el ejemplo, la oferta es la de las unidades inventadas (las cifras oficiales son las reales)."""
+    if cobertura is None:
+        return {}
+    from atlas import cobertura as modulo
+
+    oferta = modulo.oferta_de_unidades(unidades, fecha.isoformat())
+    return {"cobertura": modulo.seccion_web(oferta, cobertura, ejemplo=True)}
+
+
 def exportar(
     base: Path,
     lista_corredores: Sequence[corredores.Corredor],
     *,
     anterior: Mapping[str, Any] | None = None,
     zonas: Mapping[str, Zona] | None = None,
+    cobertura: Cobertura | None = None,
 ) -> dict[str, Any]:
     """Arma el ``atlas.json`` (ya validado) desde una base de ``atlas derivar`` (local o pública).
 
-    Con ``zonas`` (``config/normativa``) agrega las claves del piloto de lote (``docs/metodo.md`` §22).
+    Con ``zonas`` (``config/normativa``) agrega las claves del piloto de lote (``docs/metodo.md`` §22) y
+    con ``cobertura`` (``config/cobertura.yaml``), la clave ``cobertura`` (§23).
     """
     import duckdb
 
@@ -798,6 +883,7 @@ def exportar(
             "calidad": calidad,
         }
         | _lote(zonas, unidades)
+        | _cobertura(base, cobertura)
     )
 
 
@@ -821,7 +907,15 @@ def resumen(datos: Mapping[str, Any], bytes_escritos: int) -> str:
             if datos.get("normativa")
             else "- Lote: sin normativa (las claves del piloto van nulas)\n"
         )
+        + _resumen_cobertura(datos.get("cobertura"))
     )
+
+
+def _resumen_cobertura(cobertura: Mapping[str, Any] | None) -> str:
+    if not cobertura:
+        return "- Cobertura: sin config/cobertura.yaml (la clave va nula)\n"
+    razones = ", ".join(f"{c['cifra']} {c['orden']}" for c in cobertura["comparaciones"] if c["orden"]) or "ninguna"
+    return f"- Cobertura: {cobertura['atlas']['unidades']} avisos nuevos en el ámbito; razones: {razones}\n"
 
 
 # ---- Ejemplo sintético -------------------------------------------------------------------- #
@@ -853,9 +947,11 @@ def ejemplo(
     *,
     semilla: int = 2026,
     zonas: Mapping[str, Zona] | None = None,
+    cobertura: Cobertura | None = None,
 ) -> dict[str, Any]:
     """Un ``atlas.json`` sintético y determinista: proyectos, nombres y precios inventados (y, con
-    ``zonas``, el piloto de lote con lotes hipotéticos sobre esos precios)."""
+    ``zonas``, el piloto de lote con lotes hipotéticos sobre esos precios; con ``cobertura``, la razón de
+    esas unidades inventadas contra las cifras oficiales)."""
     rng = random.Random(semilla)
     fecha_datos, primera_fecha = date(2026, 12, 4), date(2026, 10, 1)
     proyectos: list[dict[str, Any]] = []
@@ -1043,6 +1139,7 @@ def ejemplo(
             "calidad": calidad,
         }
         | _lote(zonas, unidades)
+        | _cobertura_ejemplo(unidades, fecha_datos, cobertura)
     )
 
 
