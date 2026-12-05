@@ -59,10 +59,10 @@ no se rotan IPs ni se usan navegadores.
 | Se lee | Qué se guarda | Qué no se guarda nunca |
 |---|---|---|
 | **Listado** (una vez por día, todo el país, venta, alquiler y anticrético; unas 290 páginas) | Por lista blanca: precio pedido y moneda, la marca de precio oculto, operación, tipo, m² construidos y de terreno, dormitorios, baños, estado del aviso («Activa», «Vendida», «Alquilado», «Reserva»...), departamento, ciudad y zona, coordenada y calles (solo en privado), fecha de alta, oficina que publica (franquicia: id y nombre, el nombre solo en privado) y el tipo de cambio que muestra el portal (solo para auditar: nunca se usa para convertir) | Nombre, teléfono, correo, WhatsApp, matrícula, foto, id o código interno del asesor; el **código MLS y el enlace a la ficha**, porque los dos empiezan con el código interno del asesor; fotos y videos (solo cuántos hay); cualquier campo nuevo que el portal agregue (se descarta y se cuenta) |
-| **Ficha** | No se lee todavía (ver `docs/metodo.md` §23) | — |
+| **Ficha** | No se lee todavía (ver `docs/metodo.md` §24) | — |
 
 Sin enlace a la ficha, una unidad de RE/MAX en el sitio no lleva enlace al aviso. Una unidad publicada
-en los dos portales se cuenta una vez (`docs/metodo.md` §24).
+en los dos portales se cuenta una vez (`docs/metodo.md` §25).
 
 ### InfoCasas
 

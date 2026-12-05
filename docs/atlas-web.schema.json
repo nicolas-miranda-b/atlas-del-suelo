@@ -352,6 +352,288 @@
       "title": "CasoResidualWeb",
       "type": "object"
     },
+    "CifraCoberturaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "ambito": {
+          "title": "Ambito",
+          "type": "string"
+        },
+        "clave": {
+          "title": "Clave",
+          "type": "string"
+        },
+        "consultado_el": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Consultado El",
+          "type": "string"
+        },
+        "cubre": {
+          "title": "Cubre",
+          "type": "string"
+        },
+        "estado": {
+          "enum": [
+            "verificado",
+            "por_verificar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "fuente": {
+          "title": "Fuente",
+          "type": "string"
+        },
+        "magnitud": {
+          "enum": [
+            "flujo_anual",
+            "flujo_parcial",
+            "stock",
+            "participacion"
+          ],
+          "title": "Magnitud",
+          "type": "string"
+        },
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "nota": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nota"
+        },
+        "periodo": {
+          "title": "Periodo",
+          "type": "string"
+        },
+        "preliminar": {
+          "title": "Preliminar",
+          "type": "boolean"
+        },
+        "ubicacion": {
+          "description": "hoja y celda, página o cuadro del documento",
+          "title": "Ubicacion",
+          "type": "string"
+        },
+        "unidad": {
+          "enum": [
+            "m2",
+            "obras",
+            "permisos",
+            "porcentaje"
+          ],
+          "title": "Unidad",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        },
+        "verificado_el": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verificado El"
+        }
+      },
+      "required": [
+        "clave",
+        "nombre",
+        "valor",
+        "unidad",
+        "magnitud",
+        "periodo",
+        "ambito",
+        "cubre",
+        "preliminar",
+        "estado",
+        "verificado_el",
+        "fuente",
+        "url",
+        "ubicacion",
+        "consultado_el",
+        "nota"
+      ],
+      "title": "CifraCoberturaWeb",
+      "type": "object"
+    },
+    "CoberturaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "ambito": {
+          "title": "Ambito",
+          "type": "string"
+        },
+        "atlas": {
+          "$ref": "#/$defs/OfertaCoberturaWeb"
+        },
+        "aviso": {
+          "title": "Aviso",
+          "type": "string"
+        },
+        "cifras": {
+          "items": {
+            "$ref": "#/$defs/CifraCoberturaWeb"
+          },
+          "title": "Cifras",
+          "type": "array"
+        },
+        "comparaciones": {
+          "items": {
+            "$ref": "#/$defs/ComparacionCoberturaWeb"
+          },
+          "title": "Comparaciones",
+          "type": "array"
+        },
+        "fecha_datos": {
+          "title": "Fecha Datos",
+          "type": "string"
+        },
+        "limites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limites",
+          "type": "array"
+        },
+        "sin_comparable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sin Comparable"
+        },
+        "zonas_portal": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Zonas Portal",
+          "type": "array"
+        }
+      },
+      "required": [
+        "aviso",
+        "fecha_datos",
+        "ambito",
+        "zonas_portal",
+        "atlas",
+        "cifras",
+        "comparaciones",
+        "sin_comparable",
+        "limites"
+      ],
+      "title": "CoberturaWeb",
+      "type": "object"
+    },
+    "ComparacionCoberturaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "cifra": {
+          "description": "clave de la cifra comparada",
+          "title": "Cifra",
+          "type": "string"
+        },
+        "estado": {
+          "enum": [
+            "verificado",
+            "por_verificar"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "explicacion": {
+          "title": "Explicacion",
+          "type": "string"
+        },
+        "meses": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "contra un flujo anual: a cuántos meses de ese flujo equivale",
+          "title": "Meses"
+        },
+        "orden": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "fracción 1/N más cercana en escala logarítmica («≈ 1/25») o «≈ N veces»",
+          "title": "Orden"
+        },
+        "razon": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "m² del Atlas / m² de la cifra; orden de magnitud, no cobertura",
+          "title": "Razon"
+        },
+        "razon_con_sin_etapa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "la razón si los avisos sin etapa también fueran nuevos",
+          "title": "Razon Con Sin Etapa"
+        }
+      },
+      "required": [
+        "cifra",
+        "estado",
+        "razon",
+        "orden",
+        "meses",
+        "razon_con_sin_etapa",
+        "explicacion"
+      ],
+      "title": "ComparacionCoberturaWeb",
+      "type": "object"
+    },
     "ConfiguracionWeb": {
       "additionalProperties": false,
       "properties": {
@@ -712,6 +994,27 @@
       "title": "EstacionamientosWeb",
       "type": "object"
     },
+    "EtapaCoberturaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "m2": {
+          "minimum": 0,
+          "title": "M2",
+          "type": "integer"
+        },
+        "unidades": {
+          "minimum": 0,
+          "title": "Unidades",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unidades",
+        "m2"
+      ],
+      "title": "EtapaCoberturaWeb",
+      "type": "object"
+    },
     "LoteEjemploWeb": {
       "additionalProperties": false,
       "properties": {
@@ -1001,6 +1304,91 @@
         "reglas"
       ],
       "title": "NormativaWeb",
+      "type": "object"
+    },
+    "OfertaCoberturaWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "duplicados_descontados": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null si la base no marca repetidos",
+          "title": "Duplicados Descontados"
+        },
+        "m2": {
+          "description": "m² construidos de esos avisos (los plausibles)",
+          "minimum": 0,
+          "title": "M2",
+          "type": "integer"
+        },
+        "m2_sin_etapa": {
+          "minimum": 0,
+          "title": "M2 Sin Etapa",
+          "type": "integer"
+        },
+        "por_etapa": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EtapaCoberturaWeb"
+          },
+          "propertyNames": {
+            "enum": [
+              "preventa",
+              "en_obra",
+              "a_estrenar"
+            ]
+          },
+          "title": "Por Etapa",
+          "type": "object"
+        },
+        "portales": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Portales",
+          "type": "array"
+        },
+        "sin_etapa": {
+          "description": "avisos sin etapa: no cuentan",
+          "minimum": 0,
+          "title": "Sin Etapa",
+          "type": "integer"
+        },
+        "unidades": {
+          "description": "avisos activos de departamentos en venta nuevos (no es inventario)",
+          "minimum": 0,
+          "title": "Unidades",
+          "type": "integer"
+        },
+        "unidades_sin_m2": {
+          "minimum": 0,
+          "title": "Unidades Sin M2",
+          "type": "integer"
+        },
+        "varias_tipologias": {
+          "minimum": 0,
+          "title": "Varias Tipologias",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portales",
+        "unidades",
+        "m2",
+        "por_etapa",
+        "unidades_sin_m2",
+        "sin_etapa",
+        "m2_sin_etapa",
+        "varias_tipologias",
+        "duplicados_descontados"
+      ],
+      "title": "OfertaCoberturaWeb",
       "type": "object"
     },
     "OfertaWeb": {
@@ -1858,6 +2246,17 @@
       ],
       "default": null,
       "title": "Casos Paridad"
+    },
+    "cobertura": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CoberturaWeb"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "corredores": {
       "items": {

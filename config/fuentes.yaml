@@ -56,7 +56,7 @@ fuentes:
       (solo listingsData). Un 409 (versión nueva de los recursos) se repite en HTML; un 429 detiene
       la corrida. El código MLS y el slug de la ficha llevan el código interno del asesor: no se
       guardan, así que el enlace a la ficha no se publica. Qué se lee y qué se publica: FUENTES.md;
-      método: docs/metodo.md §23.
+      método: docs/metodo.md §24.
 
   - id: infocasas
     nombre: InfoCasas Bolivia

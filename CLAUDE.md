@@ -68,8 +68,13 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 ## Comandos
 
 `humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas` (solo con el extra base),
-`derivar`, `corredores-borrador` y `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
-del piloto) y `lote` (con el extra `lote`). Ver el README.
+`derivar`, `corredores-borrador`, `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
+del piloto) y `cobertura` (con el extra `derivar`), y `lote` (con el extra `lote`). Ver el README.
+
+**Cobertura** (`docs/metodo.md` §23): las cifras oficiales y gremiales van a mano en
+`config/cobertura.yaml`, cada una con hoja y celda o página, fecha de consulta y estado (`verificado`
+solo si se leyó en el documento original). **Nunca una cifra reconstruida** de datos que el INE no
+publica. La salida es una razón de orden de magnitud, nunca un «porcentaje de cobertura».
 
 ## Esquema de `datos.duckdb` (`atlas derivar`, `VERSION_ESQUEMA = 1`)
 
@@ -88,7 +93,7 @@ existen en la versión `--publico`.
 | Dormitorios | `dormitorios_portal`, `dormitorios` (corregido; 0 = monoambiente), `categoria_dormitorios` (`mono`, `1`, `2`, `3`, `4+`), `dormitorios_por` (`regla`, `portal`, `modelo`), `varias_tipologias` |
 | Título y ficha | `etapa` (`preventa`, `en_obra`, `a_estrenar`, `usado`), `etapa_por`, `entrega_anio`, `entrega_mes`, `entrega_por`, `pisos` (del edificio), `pisos_por`, `ficha_fecha`, `nombre_por` (los `_por`: `regla` = título, `ficha` = descripción o dato de la ficha, `modelo`), `extraido_por` (`regla`, `modelo`, `simulado`), `lectura_pendiente` |
 | Calidad | `bandera_moneda_dudosa`, `bandera_terreno_usd_m2`, `bandera_usd_m2_fuera_de_rango`, `bandera_salto_absurdo`, `bandera_no_disponible` (el portal lo marca vendido, alquilado o reservado), `apto_agregados` |
-| Dos portales | `posible_duplicado` (la misma unidad está en otro portal), `duplicado_de` (`portal:id_aviso` del aviso que cuenta, o nulo si este es el que cuenta o no tiene par; `docs/metodo.md` §24) |
+| Dos portales | `posible_duplicado` (la misma unidad está en otro portal), `duplicado_de` (`portal:id_aviso` del aviso que cuenta, o nulo si este es el que cuenta o no tiene par; `docs/metodo.md` §25) |
 | Proyecto | `id_proyecto`, `motivo_union`, `motivo_sin_asignar` (`sin_nombre`, `coordenada_sospechosa`, `no_es_candidato`, `duplicado_entre_portales`, `separado_por_registro`) |
 | *(privada)* | `lat`, `lon`, `calle`, `encabezado`, `precio_portal`, `nombre_oficina`, `nombre_extraido`, `nombre_norm` |
 

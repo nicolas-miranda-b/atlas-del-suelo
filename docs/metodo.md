@@ -103,7 +103,7 @@ menos tan completa como la que la escribió (primero «completa», después cant
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura C21 y empuja el crudo al repo privado `atlas-del-suelo-crudo`; después RE/MAX (§23) y lo empuja; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
+| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura C21 y empuja el crudo al repo privado `atlas-del-suelo-crudo`; después RE/MAX (§24) y lo empuja; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
 | `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura cada portal solo si `atlas estado-hoy --portal …` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
 | `humo.yml` | a mano | Dos pedidos a cada portal para saber si el runner llega a C21 y a RE/MAX sin desafío |
@@ -445,7 +445,7 @@ ocultan, como en `oferta_corredor_mes`.
 
 Publicar (la variable `PUBLICAR_WEB` no existe todavía y el repo de datos es privado), la página del
 sitio con la ficha imprimible y una lista de exclusión para los retiros (hoy se hacen a mano, ver
-`FUENTES.md`). Las fichas de RE/MAX (§23.6). Lote y normativa: un piloto con dos fajas (§22).
+`FUENTES.md`). Las fichas de RE/MAX (§24.6). Lote y normativa: un piloto con dos fajas (§22).
 
 ## 19. Fichas (`fichas.py`, `atlas fichas`)
 
@@ -701,9 +701,122 @@ intereses dentro del residual.
 
 Sin `config/normativa` (o con `--sin-lote`) las cuatro claves van nulas.
 
-## 23. Segunda fuente: RE/MAX Bolivia (`remax.py`)
+## 23. Cobertura (`cobertura.py`, `config/cobertura.yaml`, `atlas cobertura`)
 
-### 23.1 La fuente (medido el 5-dic-2026, con 13 pedidos espaciados)
+Para la ficha de comité: **qué parte del mercado ve el Atlas**. No hay un padrón público de
+departamentos en venta en Santa Cruz contra el que contar, así que se compara lo que el Atlas ve con las
+dos magnitudes oficiales o gremiales que se publican: la superficie de los permisos de construcción
+(INE) y la superficie en obra del Censo de Obras (CADECOCRUZ). Son magnitudes distintas de la del Atlas,
+y por eso la salida es una **razón de orden de magnitud con su explicación, nunca un porcentaje de
+cobertura**.
+
+```
+atlas cobertura [--duckdb datos.duckdb] [--cifras config/cobertura.yaml]
+```
+
+imprime la ficha (solo conteos y m²): lo que ve el Atlas, las cifras cargadas con su estado y su
+ubicación, las razones y los límites. Sin `--duckdb`, solo las cifras. `atlas exportar-web` agrega la
+clave `cobertura` si existe `config/cobertura.yaml` (`--sin-cobertura` la deja nula).
+
+### 23.1 Las cifras (`config/cobertura.yaml`)
+
+Se cargan a mano, como la normativa: valor, unidad (`m2`, `obras`, `permisos`, `porcentaje`), magnitud
+(`flujo_anual`, `flujo_parcial`, `stock`, `participacion`), período, ámbito, qué cubre, si es preliminar,
+documento (título, editor, URL, página que lo enlaza, sha256 del archivo leído si se descargó), ubicación
+exacta (hoja y celda, página, párrafo), fecha de consulta y estado:
+
+- `verificado`: se leyó en el documento original; exige valor, `verificado_el` y ubicación;
+- `por_verificar`: se leyó en prensa o en una página que cita el documento; si tiene valor, la nota dice
+  por qué no está verificado.
+
+**Solo cifras publicadas.** Nada se reconstruye de datos que el INE no publica (los microdatos de
+permisos por destino y tipo de vivienda no están en los cuadros) y nada que pida registro. Los archivos
+leídos no van al repositorio.
+
+Lo cargado (consultado el 5-dic-2026):
+
+| Fuente | Qué da | Estado |
+|---|---|---|
+| INE, Anuario Estadístico 2024, cuadro 4.06.01.01 (xlsx) | m² registrados en permisos por municipio, 2015-2024: Santa Cruz de la Sierra, conurbación de Santa Cruz, La Paz, El Alto, Cercado (Cochabamba) | verificado (hoja y celda) |
+| INE, superficie por tipo de trámite según año y mes, 2008-2026 (xls) | total de los 24 municipios informantes, 2025 y enero-septiembre de 2026; sin ciudades | verificado (hoja y celda) |
+| CADECOCRUZ, Informe CEED 81 (23-sep-2026) | Santa Cruz concentra «alrededor del 40 %» de los m² autorizados del país | verificado (página) |
+| Censo de Obras 2024 del Observatorio Urbano de CADECOCRUZ, por prensa | 1.054.904 m² en 2.036 obras en construcción en el área metropolitana | por verificar |
+| Censo de Obras 2021, por una nota reproducida en el sitio de CADECOCRUZ | 1.011.615 m² en la zona metropolitana | por verificar |
+
+Lo que **no** se consiguió: el cuadro del INE por ciudad capital y conurbación según año y mes
+(2004-2020) enlaza a un archivo que ya no existe (404); el INE no publica la serie mensual por municipio
+ni separa en sus cuadros la vivienda multifamiliar o la obra nueva; el informe del Censo de Obras no está
+publicado en línea (solo sus cifras en prensa), y no hay una fuente pública y citable de oferta de
+departamentos nuevos en Santa Cruz (cámaras, municipio o estudios de acceso libre). Una nota de prensa
+de 2022 da cifras municipales de permisos (1.966.700 m² en 2019) que no coinciden con las del INE
+(292.377 m²): se usa la del INE. Las cifras del INE de 2022 en adelante son preliminares.
+
+### 23.2 Lo que ve el Atlas (`cobertura.medir`)
+
+En la base de `atlas derivar` (local o pública), en `avisos_actuales`: departamentos en venta, activos,
+con etapa `preventa`, `en_obra` o `a_estrenar`, del ámbito. C21 llama «municipio» a la zona de la
+ciudad (Norte, Equipetrol…), no al municipio: el ámbito es la lista de zonas del portal de
+`ambito_atlas.zonas_portal` en el departamento de Santa Cruz (sin Urubó, que es Porongo). RE/MAX trae el
+municipio de verdad (§24.5): sus avisos cuentan si su `municipio` es `ambito_atlas.municipio_oficial`.
+RE/MAX no trae título en el listado, así que sus avisos quedan sin etapa (se informan). Se suman los
+`m2_construidos` entre 15 y 1.000 m²; un aviso fuera de ese rango o sin m² cuenta como aviso, no en los
+m². Los avisos sin etapa y los usados no cuentan, pero se informan.
+
+Si la base marca repetidos entre portales, cada inmueble cuenta una vez: la columna `duplicado_de` lleva
+el id del aviso que se conserva (`c21:<id>`, §25) y es nula si el aviso no es un duplicado; los no nulos
+no cuentan. Sin esa
+columna cada aviso cuenta una vez por portal, y la ficha lo dice.
+
+### 23.3 La razón (`cobertura.comparar`)
+
+Se compara con las cifras marcadas `comparar` que son m² de un flujo anual del mismo municipio o de un
+stock; primero las verificadas. Con `A` = m² del Atlas y `C` = m² de la cifra:
+
+```
+razón  = A / C                      (3 cifras significativas)
+orden  = si razón < 1: «≈ 1/N» con N en {2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 200, 500, 1000}
+                       el más cercano en escala logarítmica, mín |ln(razón·N)| («≈ 1 vez» si N = 1 gana)
+         si razón ≥ 1: «≈ N veces», N = razón a 1 cifra significativa
+         0,040 → «≈ 1/25»; 0,17 → «≈ 1/5»; 0,018 → «≈ 1/50»; 12 → «≈ 10 veces»
+meses  = 12 · razón                 (solo contra un flujo anual: a cuántos meses de permisos equivale)
+tope   = (A + m² de los avisos sin etapa) / C   (si todos los sin etapa fueran nuevos)
+```
+
+La explicación de cada razón dice qué se compara y por qué no es un porcentaje: el Atlas mide un **stock**
+(lo anunciado hoy: solo departamentos, m² de la unidad, de proyectos aprobados en distintos años) y el
+permiso un **flujo** (lo aprobado en un año: todo uso, superficie construida con áreas comunes, con
+ampliaciones, remodelaciones y regularizaciones). Contra el censo los dos son stock, pero el censo cuenta
+obras de todo uso en un ámbito más grande y de otra fecha. Si la cifra es preliminar o está por
+verificar, la explicación lo dice. Si no hay ninguna cifra comparable, la salida lo dice en vez de dar
+una razón.
+
+Ejemplo sintético: con 6 avisos nuevos que suman 300 m² en un municipio ficticio que registró
+10.000 m² de permisos en un año, la razón es 0,03 (≈ 1/30): unos 0,4 meses de permisos.
+
+### 23.4 Límites
+
+- Un aviso no es una unidad: puede ofrecer varias tipologías y un proyecto puede anunciar solo parte
+  de sus unidades.
+- Los bordes de las zonas «Norte» y «Este» del portal pueden caer en Warnes o Cotoca; el portal no lo
+  distingue.
+- Lo que se vende sin portal (directo de la constructora, redes sociales) no está; mientras se lea un
+  solo portal, la razón es la de ese portal.
+- Las cifras oficiales se actualizan con rezago (el anuario 2024 es el último publicado al 5-dic-2026) y
+  las preliminares cambian.
+
+### 23.5 Clave `cobertura` en `atlas.json` (aditiva: el contrato sigue en versión 1)
+
+`aviso`, `fecha_datos`, `ambito`, `zonas_portal`; `atlas` (portales, avisos, m², por etapa, avisos sin
+m², sin etapa y sus m², con varias tipologías, repetidos descontados o nulo si la base no los marca);
+`cifras` (todas, con valor, unidad, magnitud, período, ámbito, qué cubre, estado, fuente, URL, ubicación,
+fecha de consulta y nota); `comparaciones` (cifra, estado, razón, orden, meses, razón con los sin etapa y
+explicación); `sin_comparable` y `limites`. En el ejemplo sintético la oferta es la de las unidades
+inventadas y el aviso empieza con «EJEMPLO SINTÉTICO»; las cifras oficiales son las reales. Sin
+`config/cobertura.yaml` la clave va nula.
+
+## 24. Segunda fuente: RE/MAX Bolivia (`remax.py`)
+
+### 24.1 La fuente (medido el 5-dic-2026, con 13 pedidos espaciados)
 
 | Dato | Valor |
 |---|---|
@@ -723,7 +836,7 @@ Una ruta filtrada (`/search/venta/departamento/santa-cruz-de-la-sierra`) declar�
 No se sabe si es casualidad o un tope de las búsquedas filtradas: por eso el lector **no usa filtros**
 y recorre cada operación entera, donde el total sí cuadra con lo que se lee.
 
-### 23.2 Recorrido (`LectorRemax`)
+### 24.2 Recorrido (`LectorRemax`)
 
 La página 1 de cada operación se pide como la pide un navegador que entra al sitio: HTML, de donde se
 lee `data-page`. Las siguientes, como las pide el mismo navegador al pasar de página: con las cabeceras
@@ -755,7 +868,7 @@ por `quality_score` es el riesgo: si muchos puntajes cambian durante los 20 minu
 pasar de una página no leída a una ya leída y no verse. Eso deja la corrida `parcial`, no la arregla en
 silencio; si pasa seguido, la salida es leer cada operación en dos pasadas (no implementado).
 
-### 23.3 Saneado (`remax.LISTA_BLANCA`)
+### 24.3 Saneado (`remax.LISTA_BLANCA`)
 
 Pasa solo: `id`, `key` (UUID del aviso), precio (`amount`, `currency_id`, `price_in_dollars`,
 `exchange_rate_amount`, `updated_at`), `hidden_price`, `price_type_id`, operación, área y estado del
@@ -775,14 +888,14 @@ campo se descarta y se cuenta en `campos_descartados`. Las calles y el nombre de
 Sin slug no hay enlace a la ficha: `url` es nulo en RE/MAX. Guardar el enlace sería agregar `slug` a la
 lista blanca, una decisión explícita que no se toma aquí.
 
-### 23.4 Huella
+### 24.4 Huella
 
 `hash_contenido` de RE/MAX deja fuera, además de `_operacion` y `_fotos`, `quality_score` (cambia solo),
 `price.updated_at`, `price.price_in_dollars` y `price.exchange_rate_amount` (el portal los recalcula
 con su tipo de cambio). Tiene su propia receta (`huella.RECETA_HASH_REMAX`); la de C21 no cambia
 (`f2167c10ad9e69c7`), así que sus versiones guardadas siguen valiendo.
 
-### 23.5 Normalización (`normalizar_aviso_remax`)
+### 24.5 Normalización (`normalizar_aviso_remax`)
 
 | Campo común | De RE/MAX |
 |---|---|
@@ -814,7 +927,7 @@ sigue sin contarse como venta.
 y solo entran a un proyecto por el registro curado (§14). Las banderas de coordenada (compartida por
 oficinas, varias zonas) se miran dentro de cada portal: cada uno ubica y nombra las zonas a su modo.
 
-### 23.6 La ficha (mirada una vez, no se lee)
+### 24.6 La ficha (mirada una vez, no se lee)
 
 Se miró una sola ficha el 5-dic (`/propiedad/{slug}`, HTML de ~80 KB, componente `Listings/Show`;
 `seoData.robots` = «index, follow»). Trae: título del aviso, `description_website` y
@@ -826,7 +939,7 @@ código del asesor en la ruta), sin la descripción pero con los datos del aseso
 (el título serviría para los proyectos) queda para después: haría falta su propia lista blanca, y por
 `key` se podría hacer sin guardar el slug.
 
-## 24. La misma unidad en dos portales (`duplicados.py`)
+## 25. La misma unidad en dos portales (`duplicados.py`)
 
 Un departamento puede estar publicado en C21 y en RE/MAX a la vez (dos agencias, o el propietario con
 las dos). Sin cuidado, contaría dos veces en la oferta del corredor y en las unidades de un proyecto.

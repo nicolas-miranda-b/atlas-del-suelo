@@ -1,6 +1,6 @@
 """Lector de RE/MAX Bolivia (remax.bo).
 
-Lo comprobado el 2026-12-05 (ver ``docs/metodo.md`` §23):
+Lo comprobado el 2026-12-05 (ver ``docs/metodo.md`` §24):
 
 * el sitio es Laravel con Inertia.js: cada página HTML trae su estado como JSON en el atributo
   ``data-page`` del div raíz (``{"component", "props", "url", "version"}``);
