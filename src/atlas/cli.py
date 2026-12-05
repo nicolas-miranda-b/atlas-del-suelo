@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, tipo_cambio
+from atlas import cobertura as cobertura_modulo
 from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
 
@@ -202,18 +203,50 @@ def _exportar_web(args: argparse.Namespace) -> int:
         from atlas import normativa
 
         zonas = normativa.cargar(carpeta)
+    cobertura = _cargar_cobertura(args)
     try:
         if args.ejemplo:
-            datos = web.ejemplo(lista, zonas=zonas)
+            datos = web.ejemplo(lista, zonas=zonas, cobertura=cobertura)
         elif args.duckdb is None:
             print("exportar-web: falta --duckdb (o --ejemplo)", file=sys.stderr)
             return 2
         else:
-            datos = web.exportar(args.duckdb, lista, anterior=web.leer_anterior(args.anterior), zonas=zonas)
+            datos = web.exportar(
+                args.duckdb, lista, anterior=web.leer_anterior(args.anterior), zonas=zonas, cobertura=cobertura
+            )
     except ImportError as error:
         print(f"exportar-web: {error} (o --sin-lote)", file=sys.stderr)
         return 2
     texto = web.resumen(datos, web.escribir(args.salida, datos))
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
+def _cargar_cobertura(args: argparse.Namespace) -> cobertura_modulo.Cobertura | None:
+    """``config/cobertura.yaml`` (o ``--cobertura``), si existe y no se pidió ``--sin-cobertura``."""
+    ruta = args.cobertura or args.config / "cobertura.yaml"
+    if args.sin_cobertura or not ruta.is_file():
+        return None
+    return cobertura_modulo.cargar(ruta)
+
+
+def _cobertura(args: argparse.Namespace) -> int:
+    if not args.cifras.is_file():
+        print(f"cobertura: no existe {args.cifras}", file=sys.stderr)
+        return 2
+    try:
+        datos = cobertura_modulo.cargar(args.cifras)
+    except ValueError as error:
+        print(f"cobertura: {args.cifras}: {error}", file=sys.stderr)
+        return 2
+    oferta = None
+    if args.duckdb is not None:
+        if not args.duckdb.is_file():
+            print(f"cobertura: no existe {args.duckdb}", file=sys.stderr)
+            return 2
+        oferta = cobertura_modulo.medir(args.duckdb, datos.ambito_atlas)
+    texto = cobertura_modulo.ficha(oferta, datos)
     print(texto)
     _al_resumen_del_job(texto)
     return 0
@@ -398,6 +431,10 @@ def construir_parser() -> argparse.ArgumentParser:
         "--normativa", type=Path, default=None, help="carpeta de normativa (por omisión, <config>/normativa)"
     )
     p.add_argument("--sin-lote", action="store_true", help="sin las claves del piloto de lote")
+    p.add_argument(
+        "--cobertura", type=Path, default=None, help="cifras de cobertura (por omisión, <config>/cobertura.yaml)"
+    )
+    p.add_argument("--sin-cobertura", action="store_true", help="sin la clave cobertura")
     p.set_defaults(funcion=_exportar_web)
 
     p = sub.add_parser("lote", help="ficha de un lote: capacidad, precio máximo y sensibilidad (extra lote)")
@@ -425,6 +462,11 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--ecosostenible", action="store_true", help="suma el incentivo ecosostenible al IA")
     p.add_argument("--normativa", type=Path, default=Path("config/normativa"))
     p.set_defaults(funcion=_lote)
+
+    p = sub.add_parser("cobertura", help="oferta nueva que ve el Atlas contra permisos y censos (orden de magnitud)")
+    p.add_argument("--duckdb", type=Path, default=None, help="base de atlas derivar; sin ella, solo las cifras")
+    p.add_argument("--cifras", type=Path, default=cobertura_modulo.RUTA_POR_OMISION, help="config/cobertura.yaml")
+    p.set_defaults(funcion=_cobertura)
     return parser
 
 

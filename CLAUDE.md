@@ -67,8 +67,13 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 ## Comandos
 
 `humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas` (solo con el extra base),
-`derivar`, `corredores-borrador` y `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
-del piloto) y `lote` (con el extra `lote`). Ver el README.
+`derivar`, `corredores-borrador`, `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
+del piloto) y `cobertura` (con el extra `derivar`), y `lote` (con el extra `lote`). Ver el README.
+
+**Cobertura** (`docs/metodo.md` §23): las cifras oficiales y gremiales van a mano en
+`config/cobertura.yaml`, cada una con hoja y celda o página, fecha de consulta y estado (`verificado`
+solo si se leyó en el documento original). **Nunca una cifra reconstruida** de datos que el INE no
+publica. La salida es una razón de orden de magnitud, nunca un «porcentaje de cobertura».
 
 ## Esquema de `datos.duckdb` (`atlas derivar`, `VERSION_ESQUEMA = 1`)
 
