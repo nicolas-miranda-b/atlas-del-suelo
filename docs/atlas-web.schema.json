@@ -8,6 +8,20 @@
           "title": "Coordenadas Sospechosas Excluidas",
           "type": "integer"
         },
+        "duplicados_entre_portales": {
+          "default": 0,
+          "description": "unidades activas que ya cuentan por el aviso de otro portal",
+          "minimum": 0,
+          "title": "Duplicados Entre Portales",
+          "type": "integer"
+        },
+        "no_disponibles_excluidas": {
+          "default": 0,
+          "description": "avisos activos que el portal marca vendidos, alquilados o reservados",
+          "minimum": 0,
+          "title": "No Disponibles Excluidas",
+          "type": "integer"
+        },
         "proyectos_con_entrega": {
           "minimum": 0,
           "title": "Proyectos Con Entrega",
@@ -1671,6 +1685,20 @@
             }
           ],
           "title": "E"
+        },
+        "f": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "portal del aviso (c21, remax)",
+          "title": "F"
         },
         "fa": {
           "anyOf": [
