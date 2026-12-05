@@ -10,7 +10,7 @@ Lo que el esquema hace cumplir:
 
 La medición (:func:`medir`) cuenta, en una base de ``atlas derivar``, los departamentos en venta activos
 en preventa, en obra o a estrenar del ámbito (las zonas del portal que caen en el municipio), con sus
-m² construidos. Si la base trae una columna de duplicados entre portales (:data:`COLUMNAS_DUPLICADO`),
+m² construidos. Si la base trae la columna de duplicados entre portales (:data:`COLUMNA_DUPLICADO`),
 cada inmueble cuenta una vez.
 
 La comparación (:func:`comparar`) es una **razón de orden de magnitud**, no un porcentaje de cobertura:
@@ -35,9 +35,11 @@ RUTA_POR_OMISION = Path("config/cobertura.yaml")
 ETAPAS_NUEVAS = ("preventa", "en_obra", "a_estrenar")
 #: m² construidos plausibles de un departamento; fuera de esto el aviso cuenta, pero sin m².
 M2_MIN, M2_MAX = 15.0, 1000.0
-#: Columnas de ``avisos_actuales`` que marcan un aviso repetido de otro portal (la primera que exista).
-#: Booleana: verdadera = repetido. Otro tipo: no nula = repetido (el id del aviso que se queda).
-COLUMNAS_DUPLICADO = ("duplicado_de", "es_duplicado")
+#: Columna de ``avisos_actuales`` que marca un aviso repetido de otro portal: el id del aviso que se
+#: conserva, nula si no es un duplicado.
+COLUMNA_DUPLICADO = "duplicado_de"
+#: Denominadores de la etiqueta «≈ 1/N» (se elige el más cercano en escala logarítmica).
+FRACCIONES = (2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 200, 500, 1000)
 AVISO = (
     "Razón de orden de magnitud, no un porcentaje de cobertura: el Atlas mide los m² de departamentos "
     "nuevos anunciados hoy (un stock) y los permisos de construcción, los m² de todo uso aprobados en un "
@@ -198,13 +200,8 @@ def medir(base: Path, ambito: Ambito) -> Oferta:
     with duckdb.connect(str(base), read_only=True) as con:
         meta = dict(con.execute("select clave, valor from meta").fetchall())
         tipos = {fila[0]: str(fila[1]).upper() for fila in con.execute("describe avisos_actuales").fetchall()}
-        columna = next((c for c in COLUMNAS_DUPLICADO if c in tipos), None)
-        if columna is None:
-            repetido = "false"
-        elif tipos[columna] == "BOOLEAN":
-            repetido = f"coalesce({columna}, false)"
-        else:
-            repetido = f"{columna} is not null"
+        columna = COLUMNA_DUPLICADO if COLUMNA_DUPLICADO in tipos else None
+        repetido = f"{columna} is not null" if columna else "false"
         varias = "coalesce(varias_tipologias, false)" if "varias_tipologias" in tipos else "false"
         filas = con.execute(
             f"""
@@ -246,12 +243,14 @@ def significativas(valor: float, cifras: int = 2) -> float:
 
 
 def orden(razon: float) -> str:
-    """La potencia de 10 más cercana: «≈ 1/10», «≈ 1», «≈ 10»."""
-    exponente = round(math.log10(razon))
-    if exponente == 0:
-        return "≈ 1"
-    potencia = numero(10 ** abs(exponente))
-    return f"≈ 1/{potencia}" if exponente < 0 else f"≈ {potencia}"
+    """Etiqueta de orden de magnitud: la fracción «≈ 1/N» más cercana en escala logarítmica, con N en
+    :data:`FRACCIONES` (o «≈ 1 vez» si 1 queda más cerca); desde 1, «≈ N veces» con N a una cifra
+    significativa. 0,040 → «≈ 1/25»; 0,17 → «≈ 1/5»; 12 → «≈ 10 veces»."""
+    if razon >= 1:
+        veces = significativas(razon, 1)
+        return "≈ 1 vez" if veces == 1 else f"≈ {numero(veces)} veces"
+    n = min((1, *FRACCIONES), key=lambda d: abs(math.log(razon * d)))
+    return "≈ 1 vez" if n == 1 else f"≈ 1/{numero(n)}"
 
 
 def _texto_razon(razon: float) -> str:

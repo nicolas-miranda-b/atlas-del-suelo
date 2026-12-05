@@ -580,7 +580,7 @@
               "type": "null"
             }
           ],
-          "description": "potencia de 10 más cercana, «≈ 1/10»",
+          "description": "fracción 1/N más cercana en escala logarítmica («≈ 1/25») o «≈ N veces»",
           "title": "Orden"
         },
         "razon": {

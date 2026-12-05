@@ -198,14 +198,11 @@ def test_medir_cuenta_solo_departamentos_nuevos_del_ambito(tmp_path: Path) -> No
     assert (oferta.columna_duplicados, oferta.duplicados, oferta.portales) == (None, None, ["c21"])
 
 
-@pytest.mark.parametrize(
-    ("columna", "marca"),
-    [("es_duplicado boolean", True), ("duplicado_de varchar", "c21:1")],
-)
-def test_los_repetidos_entre_portales_cuentan_una_vez(tmp_path: Path, columna: str, marca: Any) -> None:
+def test_los_repetidos_entre_portales_cuentan_una_vez(tmp_path: Path) -> None:
+    columna = "duplicado_de varchar"
     filas = [
         (*_aviso(1, "preventa", 50.0), None),
-        (*_aviso(2, "preventa", 50.0, portal="otro"), marca),
+        (*_aviso(2, "preventa", 50.0, portal="otro"), "c21:1"),
         (*_aviso(3, "en_obra", 70.0, portal="otro"), None),
     ]
     oferta = cobertura.medir(_base(tmp_path, filas, extra=columna), _cifras().ambito_atlas)
@@ -221,7 +218,7 @@ def test_la_razon_es_de_orden_de_magnitud_y_se_explica(tmp_path: Path) -> None:
     # Solo las del municipio del ámbito (flujo) y los censos (stock); la verificada primero.
     assert [c.clave for c in comparaciones] == ["permisos_2024", "censo"]
     permisos, censo = comparaciones
-    assert (permisos.razon, permisos.orden, permisos.meses) == (0.03, "≈ 1/100", 0.4)
+    assert (permisos.razon, permisos.orden, permisos.meses) == (0.03, "≈ 1/30", 0.4)
     assert permisos.razon_con_sin_etapa == 0.036
     assert "No es un porcentaje de cobertura" in permisos.explicacion
     assert "preliminar" in permisos.explicacion
@@ -244,7 +241,20 @@ def test_sin_cifra_comparable_lo_dice(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("razon", "esperado"), [(0.04, "≈ 1/10"), (0.03, "≈ 1/100"), (0.5, "≈ 1"), (1.0, "≈ 1"), (12.0, "≈ 10")]
+    ("razon", "esperado"),
+    [
+        (0.040, "≈ 1/25"),
+        (0.17, "≈ 1/5"),
+        (0.018, "≈ 1/50"),
+        (0.03, "≈ 1/30"),
+        (0.0075, "≈ 1/100"),
+        (0.0004, "≈ 1/1.000"),
+        (0.5, "≈ 1/2"),
+        (0.9, "≈ 1 vez"),
+        (1.0, "≈ 1 vez"),
+        (2.6, "≈ 3 veces"),
+        (12.0, "≈ 10 veces"),
+    ],
 )
 def test_orden(razon: float, esperado: str) -> None:
     assert cobertura.orden(razon) == esperado
@@ -328,7 +338,7 @@ def test_cli_exportar_web_con_y_sin_cobertura(tmp_path: Path, capsys: pytest.Cap
     salida = tmp_path / "atlas.json"
     argumentos = ["exportar-web", "--duckdb", str(base), "--salida", str(salida), "--config", str(escenario.config)]
     assert cli.main([*argumentos, "--sin-lote"]) == 0
-    assert "Cobertura: 3 avisos nuevos en el ámbito; razones: permisos_2024 ≈ 1/100" in capsys.readouterr().out
+    assert "Cobertura: 3 avisos nuevos en el ámbito; razones: permisos_2024 ≈ 1/40" in capsys.readouterr().out
     assert json.loads(salida.read_text(encoding="utf-8"))["cobertura"]["atlas"]["unidades"] == 3
     assert cli.main([*argumentos, "--sin-lote", "--sin-cobertura"]) == 0
     assert "Cobertura: sin config/cobertura.yaml" in capsys.readouterr().out

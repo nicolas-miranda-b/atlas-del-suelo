@@ -413,7 +413,7 @@ class ComparacionCoberturaWeb(_Modelo):
     cifra: str = Field(description="clave de la cifra comparada")
     estado: EstadoRegla
     razon: float | None = Field(description="m² del Atlas / m² de la cifra; orden de magnitud, no cobertura")
-    orden: str | None = Field(description="potencia de 10 más cercana, «≈ 1/10»")
+    orden: str | None = Field(description="fracción 1/N más cercana en escala logarítmica («≈ 1/25») o «≈ N veces»")
     meses: float | None = Field(description="contra un flujo anual: a cuántos meses de ese flujo equivale")
     razon_con_sin_etapa: float | None = Field(description="la razón si los avisos sin etapa también fueran nuevos")
     explicacion: str

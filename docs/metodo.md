@@ -760,9 +760,9 @@ ciudad (Norte, Equipetrol…), no al municipio: el ámbito es la lista de zonas 
 `m2_construidos` entre 15 y 1.000 m²; un aviso fuera de ese rango o sin m² cuenta como aviso, no en los
 m². Los avisos sin etapa y los usados no cuentan, pero se informan.
 
-Si la base marca repetidos entre portales, cada inmueble cuenta una vez: la primera columna que exista de
-`duplicado_de` (no nula = repetido) o `es_duplicado` (verdadera = repetido). Sin esa columna cada aviso
-cuenta una vez por portal, y la ficha lo dice.
+Si la base marca repetidos entre portales, cada inmueble cuenta una vez: la columna `duplicado_de` lleva
+el id del aviso que se conserva y es nula si el aviso no es un duplicado; los no nulos no cuentan. Sin esa
+columna cada aviso cuenta una vez por portal, y la ficha lo dice.
 
 ### 23.3 La razón (`cobertura.comparar`)
 
@@ -771,7 +771,10 @@ stock; primero las verificadas. Con `A` = m² del Atlas y `C` = m² de la cifra:
 
 ```
 razón  = A / C                      (3 cifras significativas)
-orden  = 10^round(log10(razón))     → «≈ 1/100», «≈ 1/10», «≈ 1», «≈ 10»
+orden  = si razón < 1: «≈ 1/N» con N en {2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 200, 500, 1000}
+                       el más cercano en escala logarítmica, mín |ln(razón·N)| («≈ 1 vez» si N = 1 gana)
+         si razón ≥ 1: «≈ N veces», N = razón a 1 cifra significativa
+         0,040 → «≈ 1/25»; 0,17 → «≈ 1/5»; 0,018 → «≈ 1/50»; 12 → «≈ 10 veces»
 meses  = 12 · razón                 (solo contra un flujo anual: a cuántos meses de permisos equivale)
 tope   = (A + m² de los avisos sin etapa) / C   (si todos los sin etapa fueran nuevos)
 ```
@@ -785,7 +788,7 @@ verificar, la explicación lo dice. Si no hay ninguna cifra comparable, la salid
 una razón.
 
 Ejemplo sintético: con 6 avisos nuevos que suman 300 m² en un municipio ficticio que registró
-10.000 m² de permisos en un año, la razón es 0,03 (≈ 1/100): unos 0,4 meses de permisos.
+10.000 m² de permisos en un año, la razón es 0,03 (≈ 1/30): unos 0,4 meses de permisos.
 
 ### 23.4 Límites
 
