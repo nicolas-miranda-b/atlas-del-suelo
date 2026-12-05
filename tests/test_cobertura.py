@@ -293,7 +293,8 @@ def test_atlas_json_lleva_la_clave_cobertura(tmp_path: Path) -> None:
         "a_estrenar": {"unidades": 1, "m2": 90},
         "preventa": {"unidades": 2, "m2": 140},
     }
-    assert (seccion["atlas"]["sin_etapa"], seccion["atlas"]["duplicados_descontados"]) == (1, None)
+    # La base de `atlas derivar` trae la columna `duplicado_de`: se descuenta (aquí, ninguno).
+    assert (seccion["atlas"]["sin_etapa"], seccion["atlas"]["duplicados_descontados"]) == (1, 0)
     assert [c["cifra"] for c in seccion["comparaciones"]] == ["permisos_2024", "censo"]
     assert seccion["comparaciones"][0]["razon"] == 0.023
     assert {c["clave"] for c in seccion["cifras"]} == set(CIFRAS["cifras"])

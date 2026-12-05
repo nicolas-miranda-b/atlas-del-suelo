@@ -12,9 +12,10 @@
 
 version: 1
 
-# Qué avisos del Atlas cuentan como «municipio de Santa Cruz de la Sierra». El portal llama «municipio»
+# Qué avisos del Atlas cuentan como «municipio de Santa Cruz de la Sierra». C21 llama «municipio»
 # a la zona de la ciudad (Norte, Equipetrol...), no al municipio: se cuenta lo de estas zonas del
 # departamento de Santa Cruz y se deja fuera Urubó (municipio de Porongo) y lo de otras provincias.
+# RE/MAX sí trae el municipio (de `city`): sus avisos cuentan si su municipio es `municipio_oficial`.
 ambito_atlas:
   nombre: Municipio de Santa Cruz de la Sierra
   municipio_oficial: Santa Cruz de la Sierra

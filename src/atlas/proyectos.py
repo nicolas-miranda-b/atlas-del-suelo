@@ -21,6 +21,11 @@ unen en un solo proyecto aunque estén lejos; ``avisos_unir`` mete avisos puntua
 coordenada sea sospechosa) y ``avisos_separar`` los saca. Etapa, entrega, pisos y unidades del
 registro reemplazan lo leído en los avisos, con su fuente y fecha.
 
+**Dos portales.** Las oficinas de RE/MAX llevan prefijo (``remax-…``), así que la unión por oficina es
+siempre dentro de un portal. RE/MAX no trae título en el listado: sus avisos quedan sin nombre y solo
+entran a un proyecto por el registro curado. Un aviso marcado como duplicado de otro portal no se agrupa
+(``duplicado_entre_portales``): la unidad ya cuenta por el aviso del otro portal.
+
 **Límite.** Dos unidades iguales del mismo edificio publicadas en dos avisos no se distinguen de una
 unidad publicada dos veces: se cuentan como **unidades anunciadas**, no como inventario.
 """
@@ -160,6 +165,8 @@ class AvisoAgrupable:
     usd_m2: float | None
     corredor: str | None
     primera_vez: date | None = None
+    #: Motivo para dejarlo fuera aunque sea candidato (``duplicado_entre_portales``: ya cuenta en otro portal).
+    fuera: str | None = None
 
 
 @dataclass
@@ -295,6 +302,8 @@ def agrupar(avisos: Sequence[AvisoAgrupable], registro: Registro | None = None) 
             sin_asignar[clave] = "separado_por_registro"
         elif not aviso.candidato:
             sin_asignar[clave] = "no_es_candidato"
+        elif aviso.fuera:
+            sin_asignar[clave] = aviso.fuera
         elif not aviso.coordenada_util or aviso.lat is None or aviso.lon is None:
             sin_asignar[clave] = "coordenada_sospechosa"
         else:

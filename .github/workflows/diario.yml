@@ -1,7 +1,12 @@
-# Captura diaria de C21 en todo Bolivia (venta y renta).
+# Captura diaria de C21 (venta y renta) y de RE/MAX (venta, alquiler y anticrético) en todo Bolivia.
 #
 # - 10:17 UTC (06:17 en Bolivia): la captura del día. Un minuto poco usado, lejos de la hora en punto.
-# - 16:17 UTC (12:17 en Bolivia): la repesca. Solo corre si la partición de hoy falta o quedó incompleta.
+# - 16:17 UTC (12:17 en Bolivia): la repesca. Cada portal se repite solo si su partición de hoy falta o
+#   quedó incompleta.
+#
+# Los dos portales van uno tras otro y ninguno detiene al otro: cada captura tiene su paso (con su
+# código de salida) y su empuje al crudo, así lo de C21 queda guardado aunque RE/MAX tarde o se corte.
+# C21 son unos 90 pedidos (5 a 8 minutos); RE/MAX, unas 290 páginas a 4 s (20 a 30 minutos).
 #
 # El crudo saneado va al repo privado atlas-del-suelo-crudo con una clave de despliegue
 # (secreto CRUDO_DEPLOY_KEY, con permiso de escritura solo en ese repo).
@@ -50,7 +55,7 @@ env:
 jobs:
   capturar:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -88,29 +93,51 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "17 16 * * *" ]; then
             modo="repesca"
           fi
-          correr="true"
-          if [ "$modo" = "repesca" ]; then
-            estado="$(atlas estado-hoy --portal c21 --salida crudo-repo)"
-            echo "Repesca: la partición de hoy está «$estado»."
-            if [ "$estado" = "completa" ]; then correr="false"; fi
-          fi
           echo "modo=$modo" >> "$GITHUB_OUTPUT"
-          echo "correr=$correr" >> "$GITHUB_OUTPUT"
+          # En la repesca, cada portal decide por su cuenta.
+          for portal in c21 remax; do
+            correr="true"
+            if [ "$modo" = "repesca" ]; then
+              estado="$(atlas estado-hoy --portal "$portal" --salida crudo-repo)"
+              echo "Repesca de ${portal}: la partición de hoy está «$estado»."
+              if [ "$estado" = "completa" ]; then correr="false"; fi
+            fi
+            echo "correr_${portal}=$correr" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Capturar C21
         id: captura
-        if: steps.decidir.outputs.correr == 'true'
+        if: steps.decidir.outputs.correr_c21 == 'true'
         run: |
           set +e
           atlas capturar --portal c21 --salida crudo-repo
           echo "codigo=$?" >> "$GITHUB_OUTPUT"
 
       - name: Empujar al repo del crudo
-        if: steps.decidir.outputs.correr == 'true'
+        if: steps.decidir.outputs.correr_c21 == 'true'
         run: |
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh crudo-repo \
             "c21 ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura.outputs.estado || 'sin estado' }})" \
+            crudo corridas
+
+      # RE/MAX no detiene nada: un bloqueo (429, 403, desafío) deja su corrida incompleta y lo demás sigue.
+      # El tope de 40 minutos va dentro del paso (con `timeout`, código 124) y no como timeout-minutes: así el
+      # paso no falla y normalizar, las fichas y los empujes corren igual.
+      - name: Capturar RE/MAX
+        id: captura_remax
+        if: steps.decidir.outputs.correr_remax == 'true'
+        run: |
+          set +e
+          timeout 40m atlas capturar --portal remax --salida crudo-repo
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Empujar RE/MAX al repo del crudo
+        if: steps.decidir.outputs.correr_remax == 'true'
+        run: |
+          fecha="$(TZ=America/La_Paz date +%F)"
+          bash .github/scripts/empujar.sh crudo-repo \
+            "remax ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura_remax.outputs.estado || 'sin estado' }})" \
             crudo corridas
 
       # El repo de datos usa su propia clave: GIT_SSH_COMMAND se pisa dentro de cada paso.
@@ -177,13 +204,23 @@ jobs:
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh datos-repo "web ${fecha}: atlas.json" web
 
+      # Se mira al final, con todo ya guardado: una captura que no quedó completa pone el job en rojo, pero
+      # no impidió normalizar ni empujar lo demás.
       - name: Resultado
-        if: steps.decidir.outputs.correr == 'true'
+        if: steps.decidir.outputs.correr_c21 == 'true' || steps.decidir.outputs.correr_remax == 'true'
         run: |
-          codigo="${{ steps.captura.outputs.codigo }}"
-          case "$codigo" in
-            0) echo "Corrida completa." ;;
-            3) echo "::warning::Corrida parcial: no quedó completa (ver el resumen)."; exit 1 ;;
-            2) echo "::error::C21 bloqueó la corrida (desafío, 403 o robots.txt). No se reintenta ni se evade."; exit 1 ;;
-            *) echo "::error::La corrida falló (código ${codigo:-desconocido})."; exit 1 ;;
-          esac
+          fallo=0
+          revisar() {
+            portal="$1"; corrio="$2"; codigo="$3"
+            if [ "$corrio" != "true" ]; then echo "${portal}: ya estaba completa hoy."; return; fi
+            case "$codigo" in
+              0) echo "${portal}: corrida completa." ;;
+              3) echo "::warning::${portal}: corrida parcial, no quedó completa (ver el resumen)."; fallo=1 ;;
+              2) echo "::error::${portal} bloqueó la corrida (desafío, 403, 429 o robots.txt). No se reintenta ni se evade."; fallo=1 ;;
+              124) echo "::error::${portal}: la corrida pasó su tope de tiempo y se cortó."; fallo=1 ;;
+              *) echo "::error::${portal}: la corrida falló (código ${codigo:-desconocido})."; fallo=1 ;;
+            esac
+          }
+          revisar C21 "${{ steps.decidir.outputs.correr_c21 }}" "${{ steps.captura.outputs.codigo }}"
+          revisar RE/MAX "${{ steps.decidir.outputs.correr_remax }}" "${{ steps.captura_remax.outputs.codigo }}"
+          exit "$fallo"

@@ -16,12 +16,14 @@ CATALOGO = Path(__file__).resolve().parents[1] / "config" / "fuentes.yaml"
 def test_el_catalogo_del_repo_es_valido() -> None:
     catalogo = fuentes.cargar(CATALOGO)
     assert {f.id for f in catalogo.fuentes} == {"c21", "remax", "infocasas", "ultracasas"}
-    assert [f.id for f in catalogo.fuentes if f.se_lee] == ["c21"]
+    assert [f.id for f in catalogo.fuentes if f.se_lee] == ["c21", "remax"]
     assert catalogo.fuente("infocasas").estado is fuentes.EstadoFuente.BLOQUEADA
     assert catalogo.fuente("ultracasas").estado is fuentes.EstadoFuente.BLOQUEADA
-    assert catalogo.fuente("remax").estado is fuentes.EstadoFuente.PENDIENTE
+    assert catalogo.fuente("remax").lector == "remax"
     assert catalogo.fuente("c21").publicable is fuentes.Publicable.A_CONFIRMAR
-    assert all(f.verificada.fecha == date(2026, 12, 3) for f in catalogo.fuentes)
+    assert catalogo.fuente("remax").publicable is fuentes.Publicable.A_CONFIRMAR
+    assert catalogo.fuente("remax").verificada.fecha == date(2026, 12, 5)
+    assert all(f.verificada.fecha == date(2026, 12, 3) for f in catalogo.fuentes if f.id != "remax")
 
 
 def test_verificada_exige_fecha() -> None:

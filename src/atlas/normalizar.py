@@ -25,6 +25,9 @@ días reescribe los mismos archivos y no duplica nada.
 
 Una corrida incompleta se normaliza igual. Que no cuente como ausencia lo deciden las derivadas
 (etapa 3) uniendo ``avistamientos.id_corrida`` con ``corridas.corrida_id`` → ``completa``.
+
+Cada portal tiene su normalizador (:data:`NORMALIZADORES`) y su receta de huella; el esquema de las
+capas es el mismo para todos. Sin ``portal``, se procesan todos los portales que hay en el crudo.
 """
 
 from __future__ import annotations
@@ -32,7 +35,8 @@ from __future__ import annotations
 import io
 import math
 import re
-from collections.abc import Iterator, Mapping
+import unicodedata
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -360,10 +364,218 @@ def normalizar_aviso(aviso: Mapping[str, Any]) -> AvisoNormalizado:
     return AvisoNormalizado(
         id_aviso=str(aviso["id"]),
         hash_listado=huella.hash_listado(aviso),
-        hash_contenido=huella.hash_contenido(aviso),
+        hash_contenido=huella.hash_contenido(aviso, huella.VOLATILES),
         publico=publico,
         privado=privado,
     )
+
+
+# ---- RE/MAX -------------------------------------------------------------------- #
+
+#: ``currency_id`` de RE/MAX → moneda. El 5-dic-2026 todos los avisos vistos (unos 190, de las tres
+#: operaciones) traían 2, con ``amount`` igual a ``price_in_dollars``. Otro id se deduce del cociente.
+MONEDAS_REMAX: dict[int, str] = {2: "USD"}
+
+#: ``transaction_type.name`` de RE/MAX (sin acentos, en minúsculas) → operación. RE/MAX sí tiene anticrético.
+OPERACIONES_REMAX: dict[str, str] = {"venta": "venta", "alquiler": "alquiler", "anticretico": "anticretico"}
+
+#: ``subtype_property.name`` de RE/MAX (sin acentos, en minúsculas) → tipo, por palabras y en este orden:
+#: «Casa con Espacio Comercial» es casa, «Terreno Comercial» es terreno, «Condominio / Departamento» es
+#: departamento y «Estudio/Monoambiente» es un departamento de 0 dormitorios. Lo que no calza es ``otro``.
+REGLAS_TIPO_REMAX: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("garaje", "baulera", "parqueo"), "otro"),
+    (("monoambiente", "estudio", "departamento", "penthouse", "duplex", "apartamento", "loft"), "departamento"),
+    (("casa", "quinta", "chalet", "condominio"), "casa"),
+    (("terreno", "lote"), "terreno"),
+    (("oficina", "consultorio"), "oficina"),
+    (("galpon", "deposito", "almacen", "tinglado", "industrial"), "galpon"),
+    (("edificio", "hotel", "hostal"), "edificio"),
+    (("local", "comercial", "negocio", "tienda"), "local"),
+    (("agricola", "ganader", "finca", "hacienda", "estancia", "rural"), "rural"),
+)
+_MONOAMBIENTE = ("monoambiente", "estudio")
+
+#: Zonas de RE/MAX (sin acentos, en minúsculas) que llevan otro nombre en las etiquetas de los corredores
+#: (que vienen de C21). «Equipetrol/NorOeste» es la zona de RE/MAX que contiene Equipetrol.
+#:
+#: Las dos fuentes nombran los lugares de distinto modo: en Santa Cruz, C21 trae la zona de la ciudad («Norte»,
+#: «Equipetrol», «Urubo») en su campo ``municipio`` y la normalización la pasa a ``zona``; RE/MAX trae la
+#: ciudad en ``city`` (el municipio de verdad: «Santa Cruz de la Sierra») y la zona en ``zone`` («Norte»,
+#: «Equipetrol/NorOeste», «Las Palmas»…). La columna común es ``zona``, con los nombres de C21 donde se
+#: sabe que difieren; ``municipio`` de RE/MAX es la ciudad y no se compara con el de C21.
+ZONAS_REMAX: dict[str, str] = {"equipetrol/noroeste": "Equipetrol", "equipetrol": "Equipetrol", "urubo": "Urubo"}
+
+
+def sin_acentos(valor: str) -> str:
+    """Texto sin tildes ni diéresis, en minúsculas y con los espacios colapsados."""
+    descompuesto = unicodedata.normalize("NFKD", valor)
+    return " ".join("".join(c for c in descompuesto if not unicodedata.combining(c)).casefold().split())
+
+
+def clave_remax(valor: Any) -> str | None:
+    """Nombre del portal como clave: ``"Condominio / Departamento"`` → ``condominio_departamento``."""
+    limpio = texto(valor)
+    if limpio is None:
+        return None
+    return re.sub(r"[^a-z0-9]+", "_", sin_acentos(limpio)).strip("_") or None
+
+
+def tipo_remax(tipo_portal: str | None) -> str:
+    """El tipo normalizado de un ``subtype_property`` de RE/MAX: uno de :data:`TIPOS`."""
+    if not tipo_portal:
+        return "otro"
+    for palabras, tipo in REGLAS_TIPO_REMAX:
+        if any(p in tipo_portal for p in palabras):
+            return tipo
+    return "otro"
+
+
+def dormitorios_remax(valor: Any, tipo: str, tipo_portal: str | None) -> int | None:
+    """Dormitorios de RE/MAX.
+
+    El estudio o monoambiente es 0 aunque el portal diga 1 (así viene, como en C21). Un 0 en un
+    departamento o una casa es «sin dato»: RE/MAX usa 0 para lo que no se cargó (``total_number_rooms``
+    vale 0 en casi todos) y el monoambiente tiene su propio subtipo.
+    """
+    if tipo_portal and any(p in tipo_portal for p in _MONOAMBIENTE):
+        return 0
+    cantidad = entero(valor)
+    if cantidad == 0 and tipo in ("departamento", "casa"):
+        return None
+    return cantidad
+
+
+def moneda_remax(precio: Mapping[str, Any]) -> str | None:
+    """``USD`` o ``BOB`` según ``currency_id``; un id no visto se deduce de ``amount / price_in_dollars``.
+
+    El tipo de cambio de RE/MAX solo sirve aquí para reconocer un precio en bolivianos: nunca para convertir.
+    """
+    id_moneda = precio.get("currency_id")
+    if isinstance(id_moneda, int) and not isinstance(id_moneda, bool) and id_moneda in MONEDAS_REMAX:
+        return MONEDAS_REMAX[id_moneda]
+    monto, dolares = positivo(precio.get("amount")), positivo(precio.get("price_in_dollars"))
+    cambio = positivo(precio.get("exchange_rate_amount"))
+    if monto is None or dolares is None:
+        return None
+    if abs(monto / dolares - 1) < 0.005:
+        return "USD"
+    if cambio is not None and abs(monto / dolares / cambio - 1) < 0.02:
+        return "BOB"
+    return None
+
+
+def zona_remax(valor: Any) -> str | None:
+    """La zona de RE/MAX, con los nombres de las etiquetas de los corredores donde difieren."""
+    limpio = texto(valor)
+    if limpio is None:
+        return None
+    return ZONAS_REMAX.get(sin_acentos(limpio), limpio)
+
+
+def coordenada(valor: Any) -> float | None:
+    """Latitud o longitud: número o texto con signo (``"-10.00012345"``)."""
+    if isinstance(valor, bool) or valor is None:
+        return None
+    try:
+        resultado = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return resultado if math.isfinite(resultado) else None
+
+
+#: Forma del slug de RE/MAX (palabras en minúsculas con guiones; termina con el código MLS ``n-n``).
+_SLUG_REMAX = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def url_remax(slug: Any) -> str | None:
+    """El enlace a la ficha de RE/MAX, ``https://remax.bo/propiedad/{slug}``; nulo si el slug no tiene su forma."""
+    limpio = texto(slug)
+    if limpio is None or not _SLUG_REMAX.fullmatch(limpio):
+        return None
+    return f"https://remax.bo/propiedad/{limpio}"
+
+
+def _objeto(valor: Any) -> Mapping[str, Any]:
+    return valor if isinstance(valor, Mapping) else {}
+
+
+def normalizar_aviso_remax(aviso: Mapping[str, Any]) -> AvisoNormalizado:
+    """Normaliza un aviso saneado de RE/MAX (una línea del crudo).
+
+    RE/MAX no trae título en el listado. El enlace a la ficha sale del slug (que termina con el código
+    MLS: se guarda por decisión explícita, ver ``FUENTES.md``).
+    """
+    info = _objeto(aviso.get("listing_information"))
+    lugar = _objeto(aviso.get("location"))
+    ciudad = _objeto(lugar.get("city"))
+    provincia = _objeto(ciudad.get("province"))
+    precio = _objeto(aviso.get("price"))
+    oficina = _objeto(_objeto(aviso.get("agent")).get("office"))
+    tipo_portal = clave_remax(_objeto(info.get("subtype_property")).get("name"))
+    tipo = tipo_remax(tipo_portal)
+    operacion_portal = texto(_objeto(aviso.get("transaction_type")).get("name"))
+    operacion = OPERACIONES_REMAX.get(sin_acentos(operacion_portal or ""))
+    if operacion is None:
+        operacion = OPERACIONES_REMAX.get(str(aviso.get("_operacion")))
+    precio_portal = positivo(precio.get("amount"))
+    precio_oculto = aviso.get("hidden_price") is True
+    lat, lon = coordenada(lugar.get("latitude")), coordenada(lugar.get("longitude"))
+    calidad = calidad_geo(lat, lon)
+    calles = [c for c in (texto(lugar.get("first_address")), texto(lugar.get("second_address"))) if c]
+    id_oficina = oficina.get("office_id") if oficina.get("office_id") is not None else oficina.get("id")
+    publico: dict[str, Any] = {
+        "operacion": operacion,
+        "operacion_portal": operacion_portal,
+        "tipo": tipo,
+        "tipo_portal": tipo_portal,
+        # El precio que el portal oculta no se publica: queda solo en lo privado.
+        "precio": None if precio_oculto else precio_portal,
+        "moneda": moneda_remax(precio),
+        "precio_oculto": precio_oculto,
+        "expensas": None,
+        "expensas_incluidas": None,
+        "m2_terreno": positivo(info.get("land_m2")),
+        "m2_construidos": positivo(info.get("construction_area_m")),
+        "dormitorios": dormitorios_remax(info.get("number_bedrooms"), tipo, tipo_portal),
+        "banos": entero(info.get("number_bathrooms")) or None,
+        "estacionamientos": None,
+        "departamento": texto(_objeto(provincia.get("state")).get("name")),
+        "municipio": texto(ciudad.get("name")),
+        "zona": zona_remax(_objeto(lugar.get("zone")).get("name")),
+        "h3_9": celda_h3(lat, lon, calidad),
+        "calidad_geo": calidad,
+        "calle_oculta": None,
+        "estado_portal": texto(_objeto(aviso.get("status_listing")).get("name")),
+        "exclusiva": None,
+        # Las oficinas de RE/MAX llevan prefijo: un id de C21 y uno de RE/MAX nunca son la misma oficina.
+        "id_oficina": None if id_oficina is None else f"remax-{id_oficina}",
+        "fecha_alta_portal": fecha_iso(aviso.get("date_of_listing")),
+        "fecha_modificacion_portal": None,
+        "n_fotos": entero(aviso.get("_fotos")),
+        "url": url_remax(aviso.get("slug")),
+    }
+    privado: dict[str, Any] = {
+        "lat": lat,
+        "lon": lon,
+        "calle": " / ".join(calles) or None,
+        "encabezado": None,
+        "precio_portal": precio_portal,
+        "nombre_oficina": texto(oficina.get("name")),
+    }
+    return AvisoNormalizado(
+        id_aviso=str(aviso["id"]),
+        hash_listado=huella.hash_listado(aviso),
+        hash_contenido=huella.hash_contenido(aviso, huella.VOLATILES_REMAX),
+        publico=publico,
+        privado=privado,
+    )
+
+
+#: Normalizador de cada portal. Las dos recetas de huella están en ``huella.RECETA_HASH_POR_PORTAL``.
+NORMALIZADORES: dict[str, Callable[[Mapping[str, Any]], AvisoNormalizado]] = {
+    "c21": normalizar_aviso,
+    "remax": normalizar_aviso_remax,
+}
 
 
 # ---- Rutas y archivos -------------------------------------------------------- #
@@ -459,6 +671,7 @@ class ResumenDia:
     avistamientos: int
     versiones: int
     completa: bool | None
+    portal: str = "c21"
 
 
 def normalizar_dia(
@@ -467,11 +680,12 @@ def normalizar_dia(
     """Normaliza un día y actualiza ``ultimas`` con las versiones nuevas."""
     vigente = almacen.corrida_vigente(crudo, portal, fecha)
     id_corrida = vigente["corrida_id"] if vigente else None
+    normalizador, receta = NORMALIZADORES[portal], huella.RECETA_HASH_POR_PORTAL[portal]
     avistamientos: dict[str, dict[str, Any]] = {}
     versiones: list[dict[str, Any]] = []
     privadas: list[dict[str, Any]] = []
     for aviso in almacen.leer_avisos(almacen.ruta_avisos(crudo, portal, fecha)):
-        norm = normalizar_aviso(aviso)
+        norm = normalizador(aviso)
         if norm.id_aviso in avistamientos:
             continue  # un aviso cuenta una vez por día
         comun = {"fecha": fecha, "portal": portal, "id_aviso": norm.id_aviso}
@@ -484,14 +698,14 @@ def normalizar_dia(
             "moneda": norm.publico["moneda"],
             "id_corrida": id_corrida,
         }
-        actual = (norm.hash_contenido, huella.RECETA_HASH)
+        actual = (norm.hash_contenido, receta)
         if ultimas.get(norm.id_aviso) != actual:
             ultimas[norm.id_aviso] = actual
             versiones.append(
                 {
                     **comun,
                     "hash_contenido": norm.hash_contenido,
-                    "receta_hash": huella.RECETA_HASH,
+                    "receta_hash": receta,
                     **norm.publico,
                     "id_corrida": id_corrida,
                 }
@@ -516,6 +730,7 @@ def normalizar_dia(
         avistamientos=len(avistamientos),
         versiones=len(versiones),
         completa=bool(vigente["completa"]) if vigente else None,
+        portal=portal,
     )
 
 
@@ -527,24 +742,32 @@ class ResultadoNormalizacion:
     corridas_copiadas: int
 
 
+def portales_del_crudo(crudo: Path) -> list[str]:
+    """Portales con al menos una partición en el crudo y con normalizador, en orden."""
+    portales = sorted(p.name.removeprefix("portal=") for p in (crudo / "crudo").glob("portal=*") if p.is_dir())
+    return [p for p in portales if p in NORMALIZADORES]
+
+
 def normalizar(
-    crudo: Path, datos: Path, *, privado: Path, desde: date | None = None, portal: str = "c21"
+    crudo: Path, datos: Path, *, privado: Path, desde: date | None = None, portal: str | None = None
 ) -> ResultadoNormalizacion:
     """Normaliza los días pendientes (o todos desde ``desde``) del crudo en ``datos`` y ``privado``.
 
-    ``privado`` no puede ser la carpeta de datos (ni estar dentro de ella): lo privado nunca entra
-    al repo que se publica.
+    Sin ``portal``, todos los portales del crudo, uno tras otro. ``privado`` no puede ser la carpeta de
+    datos (ni estar dentro de ella): lo privado nunca entra al repo que se publica.
     """
     destino_privado, destino_datos = privado.resolve(), datos.resolve()
     if destino_privado == destino_datos or destino_datos in destino_privado.parents:
         raise ValueError("la carpeta privada no puede estar dentro de la de datos")
     copiadas = copiar_corridas(crudo, datos)
-    inicio = desde if desde is not None else primer_dia_pendiente(crudo, datos, privado, portal)
-    if inicio is None:
-        return ResultadoNormalizacion([], copiadas)
-    ultimas = ultimas_versiones(datos, portal, inicio)
-    dias = [d for d in dias_del_crudo(crudo, portal) if d >= inicio]
-    resumenes = [normalizar_dia(crudo, datos, privado, portal, dia, ultimas) for dia in dias]
+    resumenes: list[ResumenDia] = []
+    for actual in [portal] if portal is not None else portales_del_crudo(crudo):
+        inicio = desde if desde is not None else primer_dia_pendiente(crudo, datos, privado, actual)
+        if inicio is None:
+            continue
+        ultimas = ultimas_versiones(datos, actual, inicio)
+        dias = [d for d in dias_del_crudo(crudo, actual) if d >= inicio]
+        resumenes += [normalizar_dia(crudo, datos, privado, actual, dia, ultimas) for dia in dias]
     return ResultadoNormalizacion(resumenes, copiadas)
 
 
@@ -554,9 +777,14 @@ def resumen_markdown(resultado: ResultadoNormalizacion) -> str:
     if not resultado.dias:
         lineas.append("- Nada pendiente: los datos ya están al día con el crudo.")
     else:
-        lineas += ["| Día | Avistamientos | Versiones nuevas | Corrida completa |", "|---|---|---|---|"]
+        lineas += [
+            "| Portal | Día | Avistamientos | Versiones nuevas | Corrida completa |",
+            "|---|---|---|---|---|",
+        ]
         for dia in resultado.dias:
             completa = {True: "sí", False: "no (no cuenta como ausencia)", None: "sin corrida"}[dia.completa]
-            lineas.append(f"| {dia.fecha.isoformat()} | {dia.avistamientos} | {dia.versiones} | {completa} |")
+            lineas.append(
+                f"| {dia.portal} | {dia.fecha.isoformat()} | {dia.avistamientos} | {dia.versiones} | {completa} |"
+            )
     lineas.append(f"- Archivos de corridas copiados: {resultado.corridas_copiadas}")
     return "\n".join(lineas) + "\n"

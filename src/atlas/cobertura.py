@@ -9,8 +9,10 @@ Lo que el esquema hace cumplir:
 * toda fuente nombra un documento declarado en el archivo.
 
 La medición (:func:`medir`) cuenta, en una base de ``atlas derivar``, los departamentos en venta activos
-en preventa, en obra o a estrenar del ámbito (las zonas del portal que caen en el municipio), con sus
-m² construidos. Si la base trae la columna de duplicados entre portales (:data:`COLUMNA_DUPLICADO`),
+en preventa, en obra o a estrenar del ámbito, con sus m² construidos. Un aviso es del ámbito si su
+``municipio`` es una de las zonas del portal que caen en el municipio (C21 llama «municipio» a la zona
+de la ciudad) o es el municipio oficial mismo (RE/MAX trae el municipio de verdad, de ``city``).
+Si la base trae la columna de duplicados entre portales (:data:`COLUMNA_DUPLICADO`),
 cada inmueble cuenta una vez.
 
 La comparación (:func:`comparar`) es una **razón de orden de magnitud**, no un porcentaje de cobertura:
@@ -216,7 +218,8 @@ def medir(base: Path, ambito: Ambito) -> Oferta:
     oferta.columna_duplicados = columna
     if columna is not None:
         oferta.duplicados = 0
-    zonas = set(ambito.zonas_portal)
+    # C21 trae la zona de la ciudad en `municipio`; RE/MAX, el municipio de verdad.
+    zonas = {*ambito.zonas_portal, ambito.municipio_oficial}
     for portal, etapa, m2, es_varias, es_repetido, zona in filas:
         if zona not in zonas:
             clave = zona or "sin zona"

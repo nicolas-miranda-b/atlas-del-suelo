@@ -45,9 +45,10 @@ VERSION = 1
 N_MINIMO = 5
 DIAS_CAMBIOS = 60
 MAX_CAMBIOS = 200
-FUENTE = "Century 21 Bolivia (c21.com.bo), listado público"
+FUENTE = "Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), listados públicos"
 AVISO = (
-    "Precio pedido, no de cierre. Fuente: Century 21 Bolivia (c21.com.bo), listado público. "
+    "Precio pedido, no de cierre. Fuentes: Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), "
+    "listados públicos. Una unidad publicada en los dos portales se cuenta una vez. "
     "Unidades anunciadas no es inventario: cuenta avisos, y la salida de un aviso no se cuenta como venta. "
     "Cifras con menos de 5 avisos, ocultas."
 )
@@ -122,6 +123,8 @@ class UnidadWeb(_Modelo):
     e: Etapa | None
     fa: Fecha | None = Field(pattern=_FECHA)
     url: str | None
+    # Agregada después de la versión 1 del contrato.
+    f: str | None = Field(default=None, pattern=r"^[a-z0-9]+$", description="portal del aviso (c21, remax)")
 
 
 class OfertaWeb(_Modelo):
@@ -152,6 +155,13 @@ class CalidadWeb(_Modelo):
     # Agregadas después de la versión 1 del contrato (los cambios solo agregan claves).
     unidades_con_ficha: int = Field(ge=0)
     saltos_absurdos_excluidos: int = Field(ge=0)
+    # Agregadas con RE/MAX (segunda fuente): lo que no entra en `unidades`.
+    duplicados_entre_portales: int = Field(
+        default=0, ge=0, description="unidades activas que ya cuentan por el aviso de otro portal"
+    )
+    no_disponibles_excluidas: int = Field(
+        default=0, ge=0, description="avisos activos que el portal marca vendidos, alquilados o reservados"
+    )
 
 
 # ---- Lote (etapa 5): claves agregadas a la versión 1 ---------------------------------- #
@@ -488,12 +498,18 @@ def centro_h3(celda: str | None) -> tuple[float | None, float | None]:
 
 
 _URL_C21 = re.compile(r"^(https://[^/?#]+/propiedad/\d+)(?:_([^?#]*))?")
+#: RE/MAX: ``/propiedad/{palabras}-{código MLS n-n}``. El código MLS es parte del enlace y se deja.
+_URL_REMAX = re.compile(r"^(https://remax\.bo/propiedad/)([a-z0-9-]*?)-?(\d+-\d+)$")
 
 
 def url_publica(url: str | None) -> str | None:
     """El enlace a la ficha original, sin secuencias de 7 o más dígitos en el slug (un teléfono en el título)."""
     if not url:
         return None
+    remax = _URL_REMAX.match(url)
+    if remax:
+        palabras = re.sub(r"-{2,}", "-", re.sub(r"\d{7,}", "", remax.group(2))).strip("-")
+        return remax.group(1) + (f"{palabras}-" if palabras else "") + remax.group(3)
     encontrada = _URL_C21.match(url)
     if not encontrada:
         return re.sub(r"\d{7,}", "", url)
@@ -817,18 +833,25 @@ def exportar(
         columnas = _columnas(con, "avisos_actuales")
         con_ficha = "ficha_fecha is not null" if "ficha_fecha" in columnas else "false"
         salto = "bandera_salto_absurdo" if "bandera_salto_absurdo" in columnas else "false"
+        duplicado = "duplicado_de is not null" if "duplicado_de" in columnas else "false"
+        vendido = "coalesce(bandera_no_disponible, false)" if "bandera_no_disponible" in columnas else "false"
         avisos = _filas(
             con,
             f"""
-            select id_aviso, id_proyecto, corredor, dormitorios, m2_construidos, precio_usd, usd_m2, apto_agregados,
-                   etapa, fecha_alta_portal, url, motivo_sin_asignar,
-                   {con_ficha} as con_ficha, {salto} as salto
+            select portal, id_aviso, id_proyecto, corredor, dormitorios, m2_construidos, precio_usd, usd_m2,
+                   apto_agregados, etapa, fecha_alta_portal, url, motivo_sin_asignar,
+                   {con_ficha} as con_ficha, {salto} as salto, {duplicado} as duplicado, {vendido} as vendido
             from avisos_actuales
             where operacion = 'venta' and tipo = 'departamento' and corredor is not null and estado = 'activo'
             order by corredor, id_proyecto nulls last, length(id_aviso), id_aviso
             """,
         )
         avisos = [a for a in avisos if a["corredor"] in ids_corredores]
+        # Una unidad en dos portales va una vez; lo que el portal marca vendido o reservado no es oferta.
+        excluidos = Counter(
+            "duplicado" if a["duplicado"] else "vendido" for a in avisos if a["duplicado"] or a["vendido"]
+        )
+        avisos = [a for a in avisos if not (a["duplicado"] or a["vendido"])]
         unidades = []
         for a in avisos:
             proyecto = a["id_proyecto"] if a["id_proyecto"] in etapa_proyecto else None
@@ -843,6 +866,7 @@ def exportar(
                     "e": a["etapa"] or (etapa_proyecto.get(proyecto) if proyecto else None),
                     "fa": _fecha(a["fecha_alta_portal"]),
                     "url": url_publica(a["url"]),
+                    "f": a["portal"],
                 }
             )
 
@@ -866,6 +890,8 @@ def exportar(
         ),
         "unidades_con_ficha": sum(1 for a in avisos if a["con_ficha"]),
         "saltos_absurdos_excluidos": sum(1 for a in avisos if a["salto"] and not a["apto_agregados"]),
+        "duplicados_entre_portales": excluidos["duplicado"],
+        "no_disponibles_excluidas": excluidos["vendido"],
     }
     return validar(
         {

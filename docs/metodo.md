@@ -103,10 +103,10 @@ menos tan completa como la que la escribió (primero «completa», después cant
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura y empuja el crudo al repo privado `atlas-del-suelo-crudo`; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
-| `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura solo si `atlas estado-hoy` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
+| `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura C21 y empuja el crudo al repo privado `atlas-del-suelo-crudo`; después RE/MAX (§24) y lo empuja; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
+| `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura cada portal solo si `atlas estado-hoy --portal …` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
-| `humo.yml` | a mano | Dos pedidos para saber si el runner llega a C21 sin desafío |
+| `humo.yml` | a mano | Dos pedidos a cada portal para saber si el runner llega a C21 y a RE/MAX sin desafío |
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
 
 Cada repo tiene su clave de despliegue SSH con escritura solo en él: `CRUDO_DEPLOY_KEY` para el crudo
@@ -445,7 +445,7 @@ ocultan, como en `oferta_corredor_mes`.
 
 Publicar (la variable `PUBLICAR_WEB` no existe todavía y el repo de datos es privado), la página del
 sitio con la ficha imprimible y una lista de exclusión para los retiros (hoy se hacen a mano, ver
-`FUENTES.md`). Lote y normativa: un piloto con dos fajas (§22).
+`FUENTES.md`). Las fichas de RE/MAX (§24.6). Lote y normativa: un piloto con dos fajas (§22).
 
 ## 19. Fichas (`fichas.py`, `atlas fichas`)
 
@@ -754,14 +754,17 @@ de 2022 da cifras municipales de permisos (1.966.700 m² en 2019) que no coincid
 ### 23.2 Lo que ve el Atlas (`cobertura.medir`)
 
 En la base de `atlas derivar` (local o pública), en `avisos_actuales`: departamentos en venta, activos,
-con etapa `preventa`, `en_obra` o `a_estrenar`, del ámbito. El portal llama «municipio» a la zona de la
+con etapa `preventa`, `en_obra` o `a_estrenar`, del ámbito. C21 llama «municipio» a la zona de la
 ciudad (Norte, Equipetrol…), no al municipio: el ámbito es la lista de zonas del portal de
-`ambito_atlas.zonas_portal` en el departamento de Santa Cruz (sin Urubó, que es Porongo). Se suman los
+`ambito_atlas.zonas_portal` en el departamento de Santa Cruz (sin Urubó, que es Porongo). RE/MAX trae el
+municipio de verdad (§24.5): sus avisos cuentan si su `municipio` es `ambito_atlas.municipio_oficial`.
+RE/MAX no trae título en el listado, así que sus avisos quedan sin etapa (se informan). Se suman los
 `m2_construidos` entre 15 y 1.000 m²; un aviso fuera de ese rango o sin m² cuenta como aviso, no en los
 m². Los avisos sin etapa y los usados no cuentan, pero se informan.
 
 Si la base marca repetidos entre portales, cada inmueble cuenta una vez: la columna `duplicado_de` lleva
-el id del aviso que se conserva y es nula si el aviso no es un duplicado; los no nulos no cuentan. Sin esa
+el id del aviso que se conserva (`c21:<id>`, §25) y es nula si el aviso no es un duplicado; los no nulos
+no cuentan. Sin esa
 columna cada aviso cuenta una vez por portal, y la ficha lo dice.
 
 ### 23.3 La razón (`cobertura.comparar`)
@@ -810,3 +813,166 @@ fecha de consulta y nota); `comparaciones` (cifra, estado, razón, orden, meses,
 explicación); `sin_comparable` y `limites`. En el ejemplo sintético la oferta es la de las unidades
 inventadas y el aviso empieza con «EJEMPLO SINTÉTICO»; las cifras oficiales son las reales. Sin
 `config/cobertura.yaml` la clave va nula.
+
+## 24. Segunda fuente: RE/MAX Bolivia (`remax.py`)
+
+### 24.1 La fuente (medido el 5-dic-2026, con 13 pedidos espaciados)
+
+| Dato | Valor |
+|---|---|
+| Sitio | `https://remax.bo`, Laravel con Inertia.js, nginx; sin Cloudflare ni desafío visibles |
+| `robots.txt` | `User-agent: *` / `Allow: /`, con sitemap; no se encontraron términos de uso |
+| Listado | `/search/venta`, `/search/alquiler`, `/search/anticretico`, `?page=N` |
+| Estado de la página | En el HTML, atributo `data-page` del `<div id="app">` (JSON escapado): `component` = `Busqueda/Index`, `props`, `url`, `version` |
+| Avisos | `props.listingsData`: paginador de Laravel (`current_page`, `last_page`, `per_page` = 20, `total`, `data`) |
+| Totales | venta 4.701 (236 páginas), alquiler 922 (47), anticrético 99 (5); suman los 5.722 de `/search` (anticrético declaraba 100 horas después) |
+| Tope | Ninguno en estas rutas: la página 236 de venta trae el aviso 4.701. `/search/venta/departamento` declara 1.100 |
+| Fuera de rango | 200 con `data` vacío (no un 404) |
+| Orden | Por `quality_score` descendente: un puntaje que cambia mueve el aviso de página |
+| Peso | Página 1 en HTML: unos 690 KB; una página por Inertia (recarga parcial): unos 500 KB; 1 a 2 s del servidor |
+| Moneda | Los ~190 avisos vistos (de las tres operaciones) traían `currency_id` = 2 y `amount` = `price_in_dollars`: USD |
+
+Una ruta filtrada (`/search/venta/departamento/santa-cruz-de-la-sierra`) declaró exactamente 500 avisos.
+No se sabe si es casualidad o un tope de las búsquedas filtradas: por eso el lector **no usa filtros**
+y recorre cada operación entera, donde el total sí cuadra con lo que se lee.
+
+### 24.2 Recorrido (`LectorRemax`)
+
+La página 1 de cada operación se pide como la pide un navegador que entra al sitio: HTML, de donde se
+lee `data-page`. Las siguientes, como las pide el mismo navegador al pasar de página: con las cabeceras
+del protocolo de Inertia (`X-Inertia: true`, `X-Inertia-Version` con la versión leída) y la recarga
+parcial documentada (`X-Inertia-Partial-Component: Busqueda/Index`, `X-Inertia-Partial-Data:
+listingsData`), que devuelve solo el JSON de la página sin el resto de las props. Si los recursos del
+sitio cambiaron, el servidor responde 409 con `X-Inertia-Location`, que en el protocolo significa
+«recargá en HTML»: el lector repite ese pedido en HTML y sigue con la versión nueva. Un HTML sin
+`data-page`, un componente distinto, un paginador con otra forma, un `current_page` que no es el
+pedido o un `last_page` que no cuadra con `total` son `FormaCambiada` (la corrida termina en `error`).
+
+Si durante la corrida `last_page` crece (entraron avisos), el lector sigue hasta la nueva última
+página. Los avisos se identifican por `id` y un id ya visto no se repite.
+
+**Probado contra el sitio** (5-dic, 3 de los 13 pedidos): `robots.txt` y las páginas 1 (HTML) y 2
+(Inertia parcial) de anticrético con el lector de este repo. 40 avisos únicos, ninguna recarga por
+409, ningún campo inesperado descartado, los 40 en USD y con coordenada y oficina. La corrida entera
+no se corrió a mano: corre en Actions.
+
+**Pedidos y minutos por día.** Unas 290 páginas (236 + 47 + 5, más `robots.txt`) a 4 s entre pedidos
+(`remax.PAUSA`; las páginas pesan ~25 veces más que las de C21): **20 a 30 minutos y unos 130 MB** por
+corrida. Reintentos solo ante 500, 502, 503 y 504; un **429 no se reintenta**: detiene la corrida
+(`bloqueada`), igual que un 403 o un desafío. La captura de RE/MAX va después de la de C21 en
+`diario.yml`, con su propio empuje y un tope de 40 minutos dentro del paso (§7).
+
+**Completa.** La misma regla de C21 (§5): todas las páginas previstas leídas y los ids únicos a lo
+sumo a la tolerancia del total declarado (10 avisos en venta, 3 en alquiler y anticrético). El orden
+por `quality_score` es el riesgo: si muchos puntajes cambian durante los 20 minutos, un aviso puede
+pasar de una página no leída a una ya leída y no verse. Eso deja la corrida `parcial`, no la arregla en
+silencio; si pasa seguido, la salida es leer cada operación en dos pasadas (no implementado).
+
+### 24.3 Saneado (`remax.LISTA_BLANCA`)
+
+Pasa solo: `id`, `key` (UUID del aviso), `slug` (el enlace a la ficha, ver abajo), precio (`amount`, `currency_id`, `price_in_dollars`,
+`exchange_rate_amount`, `updated_at`), `hidden_price`, `price_type_id`, operación, área y estado del
+aviso (`{id, name}`), `listing_information` (dormitorios, baños, ambientes, m² construidos y de terreno,
+subtipo), `location` (latitud, longitud, `first_address`, `second_address`, zona, ciudad, provincia,
+departamento), `date_of_listing`, `quality_score` y la oficina (`agent.office`: `id`, `office_id`,
+`name`; es la franquicia, persona jurídica, como la oficina de C21).
+
+Se descartan sin contarlos como forma nueva (`CAMPOS_PERSONALES` y `CAMPOS_DE_PRESENTACION`): todo
+el asesor (`agent.id`, `agent_internal_id`, `license_number`, `image_url`, `user` con nombre, teléfono,
+correo y WhatsApp, `presentation_agent`), el **`MLSID`** (es `{código interno del asesor}-{n}`), las
+fotos (`multimedias`,
+`default_imagen`: solo se cuenta cuántas hay, en `_fotos`) y los ids internos repetidos. Cualquier otro
+campo se descarta y se cuenta en `campos_descartados`. Las calles y el nombre de la oficina pasan por
+`sin_contactos`; las calles y la coordenada exacta van solo a lo privado, como en C21.
+
+**El slug sí pasa** (decisión explícita del 5-dic-2026): arma el enlace a la ficha,
+`url = https://remax.bo/propiedad/{slug}`, que se guarda y se publica en `unidades[].url` como el de
+C21. El slug termina con el código MLS (`{código interno del asesor}-{n}`): ese código va dentro del
+enlace público, tal como lo muestra el sitio, pero el `MLSID` no se guarda como campo aparte. Un slug
+que no tiene la forma esperada (palabras en minúsculas con guiones) deja `url` nulo. Al publicar,
+`url_publica` quita las secuencias de 7 o más dígitos de las palabras (un teléfono en el título) y deja
+el código MLS del final, sin el cual el enlace no funciona.
+
+### 24.4 Huella
+
+`hash_contenido` de RE/MAX deja fuera, además de `_operacion` y `_fotos`, `quality_score` (cambia solo),
+`price.updated_at`, `price.price_in_dollars` y `price.exchange_rate_amount` (el portal los recalcula
+con su tipo de cambio) y el `slug`: sale del título y de la zona, y si el portal lo rehace al editar el
+título no cambió nada del inmueble, así que no abre una versión nueva. El costo: `url` viene de la
+última versión, y un slug rehecho sin otro cambio deja el enlace viejo hasta la siguiente versión del
+aviso (si RE/MAX no redirige el slug viejo, ese enlace no abre). Tiene su propia receta (`huella.RECETA_HASH_REMAX`); la de C21 no cambia
+(`f2167c10ad9e69c7`), así que sus versiones guardadas siguen valiendo.
+
+### 24.5 Normalización (`normalizar_aviso_remax`)
+
+| Campo común | De RE/MAX |
+|---|---|
+| `operacion` | `transaction_type.name`: venta, alquiler, anticrético |
+| `tipo` | Por palabras del subtipo, en orden: garaje/baulera/parqueo → otro; monoambiente, estudio, departamento, penthouse, dúplex, loft → departamento; casa, quinta, condominio → casa; terreno, lote → terreno; oficina, consultorio → oficina; galpón, depósito, industrial → galpon; edificio, hotel → edificio; local, comercial, tienda → local; agrícola, ganadera, finca, rural → rural. «Terreno Comercial» es terreno y «Condominio / Departamento», departamento |
+| `tipo_portal` | El subtipo sin tildes, con `_` (`estudio_monoambiente`) |
+| `dormitorios` | `number_bedrooms`; «Estudio/Monoambiente» es 0 (el portal dice 1); un 0 en departamento o casa es nulo (sin dato) |
+| `precio`, `moneda` | `amount`; `currency_id` 2 → USD; un id no visto se deduce de `amount / price_in_dollars` (≈ 1 → USD; ≈ el tipo de cambio de RE/MAX → BOB). El tipo de cambio de RE/MAX **nunca convierte**: la conversión usa el del BCB del día (§9) |
+| `precio_oculto` | `hidden_price`: con `true`, el precio no se publica (queda en `precio_portal`, privado) |
+| `m2_construidos`, `m2_terreno` | `construction_area_m`, `land_m2` (0 es nulo) |
+| `departamento`, `municipio`, `zona` | `state`, `city` (el municipio de verdad), `zone`; «Equipetrol/NorOeste» → Equipetrol, «Urubó» → Urubo |
+| `estado_portal` | `status_listing.name` («Activa», «Venta Aceptada/Vendida», «Alquilado», «Anticrético Realizado», «Oferta/Reserva»…) |
+| `id_oficina` | `remax-{office_id}`: nunca choca con una oficina de C21 |
+| `fecha_alta_portal` | `date_of_listing` |
+| `url` | `https://remax.bo/propiedad/{slug}` (nulo si el slug no tiene su forma) |
+| `encabezado`, `expensas`, `estacionamientos` | Nulos: el listado no los trae |
+| *(privado)* | `lat`, `lon` (texto → número), `calle` (`first_address / second_address`), `nombre_oficina` |
+
+**Zona y municipio en las dos fuentes.** En Santa Cruz, C21 trae la zona de la ciudad («Norte»,
+«Equipetrol», «Urubo») en su campo `municipio`, y la normalización la pasa a `zona`. RE/MAX trae el
+municipio en `city` y la zona en `zone` («Norte», «Equipetrol/NorOeste», «Las Palmas»…). La columna
+que se compara entre portales y que usan los corredores es `zona`; `municipio` no se compara.
+
+**No disponible.** RE/MAX deja en el listado avisos que ya marcó vendidos, alquilados o reservados. En
+las derivadas quedan con `bandera_no_disponible`, fuera de `apto_agregados`, de la oferta y de las
+unidades de `atlas.json`. No es una venta confirmada: es lo que dice el portal. La salida de un aviso
+sigue sin contarse como venta.
+
+**Proyectos.** El listado de RE/MAX no trae título, así que sus avisos quedan sin nombre (`sin_nombre`)
+y solo entran a un proyecto por el registro curado (§14). Las banderas de coordenada (compartida por
+oficinas, varias zonas) se miran dentro de cada portal: cada uno ubica y nombra las zonas a su modo.
+
+### 24.6 La ficha (mirada una vez, no se lee)
+
+Se miró una sola ficha el 5-dic (`/propiedad/{slug}`, HTML de ~80 KB, componente `Listings/Show`;
+`seoData.robots` = «index, follow»). Trae: título del aviso, `description_website` y
+`marketing_description` (texto libre largo), `location_information`, `features` (amenidades marcadas,
+p. ej. «Edificio Nuevo»), `project_id` (nulo en la vista), `contract_type` («Exclusiva»),
+`first_upload_date`, `contract_end_date`, las fotos y **muchos datos del asesor** (nombre, teléfonos,
+correo, foto, matrícula). Hay también `/propiedad/json/{key}` (~4 KB de JSON, por el UUID `key`, sin el
+código del asesor en la ruta), sin la descripción pero con los datos del asesor. Leer fichas de RE/MAX
+(el título serviría para los proyectos) queda para después: haría falta su propia lista blanca.
+
+## 25. La misma unidad en dos portales (`duplicados.py`)
+
+Un departamento puede estar publicado en C21 y en RE/MAX a la vez (dos agencias, o el propietario con
+las dos). Sin cuidado, contaría dos veces en la oferta del corredor y en las unidades de un proyecto.
+
+**Regla.** Dos avisos de **portales distintos** son la misma unidad si se cumplen todas: misma operación
+y tipo normalizados; los mismos dormitorios (ya corregidos; nulo solo con nulo); coordenadas exactas a
+≤ **25 m**; m² base (construidos, o de terreno en terreno y rural) a **±2 %**; precio en USD (con el tipo
+de cambio del BCB) a **±3 %**; y períodos de publicación (primera a última vez) que se tocan. Los
+vecinos se buscan por celda H3 de resolución 9 y su anillo. Cada aviso se empareja a lo sumo con uno: se
+toman primero los pares más cercanos y de precio más parecido.
+
+**Cuál se conserva.** El de C21 (`duplicados.PRIORIDAD`): trae título y ficha, así que nombra
+proyectos y etapas; un RE/MAX sin título no aporta eso. El otro queda con `duplicado_de` =
+`c21:<id_aviso>`, y los dos con `posible_duplicado`. **Ninguna fila se borra**: el de RE/MAX sigue en
+`avisos_actuales` (con su historial y episodios), pero no cuenta en `oferta_corredor_mes`, no se agrupa
+en un proyecto (`motivo_sin_asignar` = `duplicado_entre_portales`) y no va a las unidades de
+`atlas.json` (`calidad.duplicados_entre_portales` dice cuántos quedaron fuera). Cualquier otro
+consumidor (la cobertura, por ejemplo) descuenta las filas con `duplicado_de` no nulo.
+
+**Es conservadora.** Las oficinas ubican el mismo edificio con 40 a 150 m de diferencia (§14), y una
+oficina de RE/MAX redondea el precio de otro modo: muchos duplicados reales no se marcan y la oferta
+puede contar de más. Una marca de más contaría de menos, que es peor para quien decide. Los umbrales
+van en `meta.duplicados_umbrales`. Dos unidades iguales del mismo edificio, del mismo precio, publicadas
+una en cada portal, son indistinguibles de una unidad publicada dos veces: se marcan como duplicado.
+
+**En `atlas.json`** (cambios solo aditivos, el contrato sigue en versión 1): cada unidad lleva `f`
+(portal: `c21` o `remax`); `calidad` suma `duplicados_entre_portales` y `no_disponibles_excluidas`; el
+aviso nombra las dos fuentes y dice que una unidad en los dos portales se cuenta una vez.

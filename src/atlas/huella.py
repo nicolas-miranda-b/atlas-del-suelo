@@ -12,6 +12,9 @@ mayúsculas; un número escrito como texto vale lo mismo que el número; un camp
 mismo que un campo ausente. La fórmula entera está en :data:`RECETA`, y su huella
 (:data:`RECETA_HASH`) va en cada versión: si la receta cambia, cambia la huella de la receta y hay
 que reconstruir las versiones desde el primer día (``atlas normalizar --desde``).
+
+Cada portal tiene su receta (:data:`RECETA_HASH_POR_PORTAL`): la de C21 no cambió al sumar RE/MAX, que
+deja fuera también rutas dentro de objetos (``price.updated_at``).
 """
 
 from __future__ import annotations
@@ -89,12 +92,58 @@ def hash_listado(aviso: Mapping[str, Any]) -> str:
     return huella(aviso)
 
 
-def hash_contenido(aviso: Mapping[str, Any]) -> str:
+def sin_rutas(aviso: Mapping[str, Any], fuera: frozenset[str]) -> dict[str, Any]:
+    """Copia del aviso sin las rutas de ``fuera`` (``"precio"`` o, dentro de un objeto, ``"price.updated_at"``)."""
+    propias = {r for r in fuera if "." not in r}
+    hijas: dict[str, set[str]] = {}
+    for ruta in fuera:
+        if "." in ruta:
+            cabeza, resto = ruta.split(".", 1)
+            hijas.setdefault(cabeza, set()).add(resto)
+    copia: dict[str, Any] = {}
+    for clave, valor in aviso.items():
+        if clave in propias:
+            continue
+        if clave in hijas and isinstance(valor, Mapping):
+            copia[clave] = sin_rutas(valor, frozenset(hijas[clave]))
+        else:
+            copia[clave] = valor
+    return copia
+
+
+def hash_contenido(aviso: Mapping[str, Any], fuera: frozenset[str] = VOLATILES) -> str:
     """Huella del aviso sin lo que cambia solo: decide si hay una versión nueva."""
-    return huella({clave: valor for clave, valor in aviso.items() if clave not in VOLATILES})
+    return huella(sin_rutas(aviso, fuera))
+
+
+def _hash_receta(receta: Mapping[str, Any]) -> str:
+    texto = json.dumps(receta, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
 
 #: Huella de la receta: cambia si cambia la fórmula de :func:`hash_contenido`.
-RECETA_HASH = hashlib.sha256(
-    json.dumps(RECETA, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-).hexdigest()[:16]
+RECETA_HASH = _hash_receta(RECETA)
+
+#: RE/MAX: lo que cambia solo está también dentro de objetos. ``quality_score`` es un puntaje del portal
+#: (ordena el listado); ``price.price_in_dollars`` y ``price.exchange_rate_amount`` se mueven con el tipo de
+#: cambio de RE/MAX, que no se usa (se convierte con el del BCB); ``price.updated_at`` es la fecha en que el
+#: portal tocó el precio; ``_fotos`` es el conteo de fotos.
+VOLATILES_REMAX = frozenset(
+    {
+        "_operacion",
+        "_fotos",
+        "quality_score",
+        "price.updated_at",
+        "price.price_in_dollars",
+        "price.exchange_rate_amount",
+        # El slug sale del título y la zona: si el portal lo rehace al editar el aviso, no es un cambio del
+        # inmueble. El enlace de la versión vigente puede quedar viejo (ver docs/metodo.md §24.4).
+        "slug",
+    }
+)
+RECETA_REMAX: dict[str, Any] = {**RECETA, "nombre": "hash_contenido_remax", "fuera": sorted(VOLATILES_REMAX)}
+RECETA_HASH_REMAX = _hash_receta(RECETA_REMAX)
+
+#: Lo que cada portal deja fuera de ``hash_contenido`` y la huella de su receta.
+FUERA_POR_PORTAL: dict[str, frozenset[str]] = {"c21": VOLATILES, "remax": VOLATILES_REMAX}
+RECETA_HASH_POR_PORTAL: dict[str, str] = {"c21": RECETA_HASH, "remax": RECETA_HASH_REMAX}
