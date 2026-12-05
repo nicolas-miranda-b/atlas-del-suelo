@@ -195,15 +195,16 @@ def test_el_esquema_del_repo_es_el_del_codigo() -> None:
 
 def test_el_ejemplo_es_sintetico_determinista_y_es_el_del_repo() -> None:
     pytest.importorskip("inmobiliario")
-    from atlas import normativa
+    from atlas import cobertura, normativa
 
     lista = corredores.cargar(RAIZ / "config" / "corredores.geojson")
     zonas = normativa.cargar(RAIZ / "config" / "normativa")
-    datos = web.ejemplo(lista, zonas=zonas)
+    cifras = cobertura.cargar(RAIZ / "config" / "cobertura.yaml")
+    datos = web.ejemplo(lista, zonas=zonas, cobertura=cifras)
     assert datos["ejemplo"] is True
     assert datos["aviso"].startswith("EJEMPLO SINTÉTICO")
     assert all(u["url"] is None for u in datos["unidades"])
-    assert datos == web.ejemplo(lista, zonas=zonas)
+    assert datos == web.ejemplo(lista, zonas=zonas, cobertura=cifras)
     guardado = json.loads((RAIZ / "outputs" / "web" / "atlas-ejemplo.json").read_text(encoding="utf-8"))
     assert guardado == datos
     assert len(json.dumps(datos, ensure_ascii=False, separators=(",", ":")).encode()) < 400_000

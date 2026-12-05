@@ -64,6 +64,13 @@ pip install -e ".[lote]"
 atlas lote --zona f1-segundo-anillo --superficie 600 --frente 20 --comparar
 ```
 
+**Etapa 6: cobertura.** `atlas cobertura` dice qué parte del mercado ve el Atlas: los m² de
+departamentos nuevos (preventa, en obra, a estrenar) anunciados en el municipio de Santa Cruz de la
+Sierra contra la superficie de los permisos de construcción del INE y el Censo de Obras de CADECOCRUZ,
+cargados a mano con hoja y celda o página en [config/cobertura.yaml](config/cobertura.yaml). Es una
+razón de orden de magnitud con su explicación, no un porcentaje: lo anunciado hoy es un stock y los
+permisos, un flujo anual de todo uso ([docs/metodo.md](docs/metodo.md) §23).
+
 Todavía no se publican datos. Qué se lee de cada portal, qué se publica y cómo pedir un retiro:
 [FUENTES.md](FUENTES.md). Cómo se recorre el portal, cuándo una corrida cuenta como completa, cómo se
 normaliza, cómo se agrupan los proyectos y sus límites: [docs/metodo.md](docs/metodo.md).
@@ -79,6 +86,7 @@ atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: 
 atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
 atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON público del sitio; --ejemplo: sintético
 atlas lote --zona f3-cristo-redentor --superficie 1000 --frente 25  # capacidad y precio máximo de un lote
+atlas cobertura --duckdb datos.duckdb                               # oferta nueva vista contra permisos y censos
 ```
 
 ### Explorador local
