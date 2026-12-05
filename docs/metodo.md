@@ -870,7 +870,7 @@ silencio; si pasa seguido, la salida es leer cada operación en dos pasadas (no 
 
 ### 24.3 Saneado (`remax.LISTA_BLANCA`)
 
-Pasa solo: `id`, `key` (UUID del aviso), precio (`amount`, `currency_id`, `price_in_dollars`,
+Pasa solo: `id`, `key` (UUID del aviso), `slug` (el enlace a la ficha, ver abajo), precio (`amount`, `currency_id`, `price_in_dollars`,
 `exchange_rate_amount`, `updated_at`), `hidden_price`, `price_type_id`, operación, área y estado del
 aviso (`{id, name}`), `listing_information` (dormitorios, baños, ambientes, m² construidos y de terreno,
 subtipo), `location` (latitud, longitud, `first_address`, `second_address`, zona, ciudad, provincia,
@@ -879,20 +879,28 @@ departamento), `date_of_listing`, `quality_score` y la oficina (`agent.office`: 
 
 Se descartan sin contarlos como forma nueva (`CAMPOS_PERSONALES` y `CAMPOS_DE_PRESENTACION`): todo
 el asesor (`agent.id`, `agent_internal_id`, `license_number`, `image_url`, `user` con nombre, teléfono,
-correo y WhatsApp, `presentation_agent`), el **`MLSID`** y el **`slug`** (el MLS es
-`{código interno del asesor}-{n}` y el slug termina con él), las fotos (`multimedias`,
+correo y WhatsApp, `presentation_agent`), el **`MLSID`** (es `{código interno del asesor}-{n}`), las
+fotos (`multimedias`,
 `default_imagen`: solo se cuenta cuántas hay, en `_fotos`) y los ids internos repetidos. Cualquier otro
 campo se descarta y se cuenta en `campos_descartados`. Las calles y el nombre de la oficina pasan por
 `sin_contactos`; las calles y la coordenada exacta van solo a lo privado, como en C21.
 
-Sin slug no hay enlace a la ficha: `url` es nulo en RE/MAX. Guardar el enlace sería agregar `slug` a la
-lista blanca, una decisión explícita que no se toma aquí.
+**El slug sí pasa** (decisión explícita del 5-dic-2026): arma el enlace a la ficha,
+`url = https://remax.bo/propiedad/{slug}`, que se guarda y se publica en `unidades[].url` como el de
+C21. El slug termina con el código MLS (`{código interno del asesor}-{n}`): ese código va dentro del
+enlace público, tal como lo muestra el sitio, pero el `MLSID` no se guarda como campo aparte. Un slug
+que no tiene la forma esperada (palabras en minúsculas con guiones) deja `url` nulo. Al publicar,
+`url_publica` quita las secuencias de 7 o más dígitos de las palabras (un teléfono en el título) y deja
+el código MLS del final, sin el cual el enlace no funciona.
 
 ### 24.4 Huella
 
 `hash_contenido` de RE/MAX deja fuera, además de `_operacion` y `_fotos`, `quality_score` (cambia solo),
 `price.updated_at`, `price.price_in_dollars` y `price.exchange_rate_amount` (el portal los recalcula
-con su tipo de cambio). Tiene su propia receta (`huella.RECETA_HASH_REMAX`); la de C21 no cambia
+con su tipo de cambio) y el `slug`: sale del título y de la zona, y si el portal lo rehace al editar el
+título no cambió nada del inmueble, así que no abre una versión nueva. El costo: `url` viene de la
+última versión, y un slug rehecho sin otro cambio deja el enlace viejo hasta la siguiente versión del
+aviso (si RE/MAX no redirige el slug viejo, ese enlace no abre). Tiene su propia receta (`huella.RECETA_HASH_REMAX`); la de C21 no cambia
 (`f2167c10ad9e69c7`), así que sus versiones guardadas siguen valiendo.
 
 ### 24.5 Normalización (`normalizar_aviso_remax`)
@@ -910,7 +918,8 @@ con su tipo de cambio). Tiene su propia receta (`huella.RECETA_HASH_REMAX`); la 
 | `estado_portal` | `status_listing.name` («Activa», «Venta Aceptada/Vendida», «Alquilado», «Anticrético Realizado», «Oferta/Reserva»…) |
 | `id_oficina` | `remax-{office_id}`: nunca choca con una oficina de C21 |
 | `fecha_alta_portal` | `date_of_listing` |
-| `url`, `encabezado`, `expensas`, `estacionamientos` | Nulos: el listado no los trae (o no se guardan) |
+| `url` | `https://remax.bo/propiedad/{slug}` (nulo si el slug no tiene su forma) |
+| `encabezado`, `expensas`, `estacionamientos` | Nulos: el listado no los trae |
 | *(privado)* | `lat`, `lon` (texto → número), `calle` (`first_address / second_address`), `nombre_oficina` |
 
 **Zona y municipio en las dos fuentes.** En Santa Cruz, C21 trae la zona de la ciudad («Norte»,
@@ -936,8 +945,7 @@ p. ej. «Edificio Nuevo»), `project_id` (nulo en la vista), `contract_type` («
 `first_upload_date`, `contract_end_date`, las fotos y **muchos datos del asesor** (nombre, teléfonos,
 correo, foto, matrícula). Hay también `/propiedad/json/{key}` (~4 KB de JSON, por el UUID `key`, sin el
 código del asesor en la ruta), sin la descripción pero con los datos del asesor. Leer fichas de RE/MAX
-(el título serviría para los proyectos) queda para después: haría falta su propia lista blanca, y por
-`key` se podría hacer sin guardar el slug.
+(el título serviría para los proyectos) queda para después: haría falta su propia lista blanca.
 
 ## 25. La misma unidad en dos portales (`duplicados.py`)
 

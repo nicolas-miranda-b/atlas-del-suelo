@@ -136,6 +136,9 @@ VOLATILES_REMAX = frozenset(
         "price.updated_at",
         "price.price_in_dollars",
         "price.exchange_rate_amount",
+        # El slug sale del título y la zona: si el portal lo rehace al editar el aviso, no es un cambio del
+        # inmueble. El enlace de la versión vigente puede quedar viejo (ver docs/metodo.md §24.4).
+        "slug",
     }
 )
 RECETA_REMAX: dict[str, Any] = {**RECETA, "nombre": "hash_contenido_remax", "fuera": sorted(VOLATILES_REMAX)}

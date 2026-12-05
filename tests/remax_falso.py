@@ -30,11 +30,14 @@ PERSONALES: dict[str, str] = {
     "telefono": "70000002",
     "correo": "persona.inventada@ejemplo.invalid",
     "licencia": "LIC-INVENTADA-1",
-    "codigo_asesor": "999000123",
     "foto": "https://ejemplo.invalid/asesor-inventado.jpg",
     "foto_inmueble": "https://ejemplo.invalid/foto-inventada.jpg",
     "clave_presentacion": "clave-inventada-xyz",
 }
+
+#: Código interno del asesor inventado. Va en el MLS (que nunca se guarda) y al final del slug, que sí se
+#: guarda porque es el enlace público a la ficha (decisión del 5-dic-2026): fuera del slug no debe aparecer.
+CODIGO_ASESOR = "999000123"
 
 ROBOTS_SINTETICO = "# robots.txt inventado con la forma del de RE/MAX\nUser-agent: *\nAllow: /\n\nSitemap: https://remax.bo/sitemap.xml\n"
 ROBOTS_PROHIBE_TODO = "User-agent: *\nDisallow: /\n"
@@ -43,7 +46,7 @@ ROBOTS_PROHIBE_TODO = "User-agent: *\nDisallow: /\n"
 def _asesor() -> dict[str, Any]:
     return {
         "id": 9001,
-        "agent_internal_id": PERSONALES["codigo_asesor"],
+        "agent_internal_id": CODIGO_ASESOR,
         "user_id": 9001,
         "office_id": 999000,
         "image_name": "asesor-inventado.jpg",
@@ -78,9 +81,9 @@ def aviso(
     asesor = _asesor()
     return {
         "id": 500_000 + i,
-        "MLSID": f"{PERSONALES['codigo_asesor']}-{i}",
+        "MLSID": f"{CODIGO_ASESOR}-{i}",
         "key": f"00000000-0000-4000-8000-{i:012d}",
-        "slug": f"{operacion}-departamento-ciudad-inventada-zona-inventada-{PERSONALES['codigo_asesor']}-{i}",
+        "slug": f"{operacion}-departamento-ciudad-inventada-zona-inventada-{CODIGO_ASESOR}-{i}",
         "date_of_listing": alta.isoformat(),
         "hidden_price": False,
         "price_type_id": None,

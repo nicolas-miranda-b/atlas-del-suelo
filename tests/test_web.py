@@ -216,6 +216,17 @@ def test_el_ejemplo_es_sintetico_determinista_y_es_el_del_repo() -> None:
         ("https://c21.com.bo/propiedad/123_depto-en-venta", "https://c21.com.bo/propiedad/123_depto-en-venta"),
         ("https://c21.com.bo/propiedad/123_depto-70012345-venta", "https://c21.com.bo/propiedad/123_depto-venta"),
         ("https://c21.com.bo/propiedad/123_70012345", "https://c21.com.bo/propiedad/123"),
+        # RE/MAX: el código MLS del final es parte del enlace y queda; un teléfono en las palabras, no.
+        (
+            "https://remax.bo/propiedad/venta-depto-zona-999000123-45",
+            "https://remax.bo/propiedad/venta-depto-zona-999000123-45",
+        ),
+        (
+            "https://remax.bo/propiedad/venta-depto-70012345-zona-999000123-45",
+            "https://remax.bo/propiedad/venta-depto-zona-999000123-45",
+        ),
+        ("https://remax.bo/propiedad/lote-500-999000123-45", "https://remax.bo/propiedad/lote-500-999000123-45"),
+        ("https://remax.bo/propiedad/70012345-999000123-45", "https://remax.bo/propiedad/999000123-45"),
         (None, None),
     ],
 )

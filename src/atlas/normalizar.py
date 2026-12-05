@@ -483,6 +483,18 @@ def coordenada(valor: Any) -> float | None:
     return resultado if math.isfinite(resultado) else None
 
 
+#: Forma del slug de RE/MAX (palabras en minúsculas con guiones; termina con el código MLS ``n-n``).
+_SLUG_REMAX = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def url_remax(slug: Any) -> str | None:
+    """El enlace a la ficha de RE/MAX, ``https://remax.bo/propiedad/{slug}``; nulo si el slug no tiene su forma."""
+    limpio = texto(slug)
+    if limpio is None or not _SLUG_REMAX.fullmatch(limpio):
+        return None
+    return f"https://remax.bo/propiedad/{limpio}"
+
+
 def _objeto(valor: Any) -> Mapping[str, Any]:
     return valor if isinstance(valor, Mapping) else {}
 
@@ -490,8 +502,8 @@ def _objeto(valor: Any) -> Mapping[str, Any]:
 def normalizar_aviso_remax(aviso: Mapping[str, Any]) -> AvisoNormalizado:
     """Normaliza un aviso saneado de RE/MAX (una línea del crudo).
 
-    RE/MAX no trae título en el listado. El enlace a la ficha no se guarda: el slug termina con el
-    código MLS, que empieza con el código interno del asesor (ver ``FUENTES.md``).
+    RE/MAX no trae título en el listado. El enlace a la ficha sale del slug (que termina con el código
+    MLS: se guarda por decisión explícita, ver ``FUENTES.md``).
     """
     info = _objeto(aviso.get("listing_information"))
     lugar = _objeto(aviso.get("location"))
@@ -540,7 +552,7 @@ def normalizar_aviso_remax(aviso: Mapping[str, Any]) -> AvisoNormalizado:
         "fecha_alta_portal": fecha_iso(aviso.get("date_of_listing")),
         "fecha_modificacion_portal": None,
         "n_fotos": entero(aviso.get("_fotos")),
-        "url": None,
+        "url": url_remax(aviso.get("slug")),
     }
     privado: dict[str, Any] = {
         "lat": lat,

@@ -15,7 +15,7 @@ from atlas.normalizar import COLUMNAS_PRIVADAS, normalizar, normalizar_aviso_rem
 from c21_falso import C21Falso
 from c21_falso import lote as lote_c21
 from conftest import HacerCliente
-from remax_falso import PERSONALES, RemaxFalso, aviso, lote
+from remax_falso import CODIGO_ASESOR, PERSONALES, RemaxFalso, aviso, lote
 
 DIA = date(2026, 12, 5)
 
@@ -126,7 +126,12 @@ def test_coordenadas_de_texto_oficina_con_prefijo_y_calle_privada() -> None:
     assert normal["id_oficina"] == "remax-999000"
     assert normal["nombre_oficina"] == "Oficina Inventada"
     assert normal["calle"] == "Calle Inventada 1 / Esquina Inventada"
-    assert normal["url"] is None
+    assert (
+        normal["url"]
+        == f"https://remax.bo/propiedad/venta-departamento-ciudad-inventada-zona-inventada-{CODIGO_ASESOR}-1"
+    )
+    assert _normalizado(slug="no es un slug/../x")["url"] is None
+    assert _normalizado(slug=None)["url"] is None
     assert normal["departamento"] == "Santa Cruz"
     assert normal["estado_portal"] == "Activa"
     assert normal["fecha_alta_portal"] == date(2026, 1, 1)
@@ -154,6 +159,8 @@ def _cambiado(ruta: str, valor: Any) -> dict[str, Any]:
         ("price.exchange_rate_amount", 6.96),
         ("price.price_in_dollars", 1),
         ("agent.user.phone_number", "70000003"),
+        # El portal puede rehacer el slug al editar el título: no es una versión nueva del inmueble.
+        ("slug", "venta-casa-otra-zona-inventada-999000123-1"),
     ],
 )
 def test_huella_ignora_lo_que_cambia_solo(ruta: str, valor: Any) -> None:
@@ -199,7 +206,7 @@ def test_dos_portales_en_el_mismo_crudo(tmp_path: Path, hacer_cliente: HacerClie
     assert {f["portal"] for f in filas} == {"remax"}
     assert {f["operacion"] for f in filas} == {"venta", "alquiler", "anticretico"}
     assert {f["receta_hash"] for f in filas} == {huella.RECETA_HASH_REMAX}
-    assert {f["url"] for f in filas} == {None}
+    assert all(f["url"].startswith("https://remax.bo/propiedad/") for f in filas)
     assert all(f["n_fotos"] == 3 for f in filas)
     c21_filas = pq.read_table(ruta_capa(datos, "versiones", "c21", DIA)).to_pylist()
     assert {f["receta_hash"] for f in c21_filas} == {huella.RECETA_HASH}

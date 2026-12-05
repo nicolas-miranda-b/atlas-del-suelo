@@ -59,9 +59,12 @@ _DATA_PAGE = re.compile(r'data-page="([^"]*)"')
 _NOMBRE: ListaBlanca = {"id": None, "name": None}
 
 LISTA_BLANCA: ListaBlanca = {
-    # Identidad. `key` es el UUID del aviso (no de una persona).
+    # Identidad. `key` es el UUID del aviso (no de una persona). `slug` arma el enlace a la ficha
+    # (/propiedad/{slug}); termina con el código MLS, que empieza con el código interno del asesor: se
+    # guarda por decisión explícita del 5-dic-2026, para enlazar al aviso como en C21. El MLS aparte, no.
     "id": None,
     "key": None,
+    "slug": None,
     # Precio pedido (no de cierre). El tipo de cambio de RE/MAX se guarda para auditar; no se usa para convertir.
     "price": {
         "amount": None,
@@ -101,12 +104,11 @@ LISTA_BLANCA: ListaBlanca = {
 }
 
 #: Datos de personas: se descartan siempre. Están aquí para que no cuenten como «inesperados».
-#: `MLSID` y `slug` también: el código MLS (y el slug, que termina con él) empieza con el código
-#: interno del asesor (oficina + número del asesor).
+#: `MLSID` también: el código MLS empieza con el código interno del asesor (oficina + número del
+#: asesor). Va dentro del slug, que sí se guarda (es el enlace público), pero no como campo aparte.
 CAMPOS_PERSONALES = frozenset(
     {
         "MLSID",
-        "slug",
         "agent_id",
         "presentation_agent",
         "presentation_agent_id",

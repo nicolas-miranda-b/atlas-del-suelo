@@ -498,12 +498,18 @@ def centro_h3(celda: str | None) -> tuple[float | None, float | None]:
 
 
 _URL_C21 = re.compile(r"^(https://[^/?#]+/propiedad/\d+)(?:_([^?#]*))?")
+#: RE/MAX: ``/propiedad/{palabras}-{código MLS n-n}``. El código MLS es parte del enlace y se deja.
+_URL_REMAX = re.compile(r"^(https://remax\.bo/propiedad/)([a-z0-9-]*?)-?(\d+-\d+)$")
 
 
 def url_publica(url: str | None) -> str | None:
     """El enlace a la ficha original, sin secuencias de 7 o más dígitos en el slug (un teléfono en el título)."""
     if not url:
         return None
+    remax = _URL_REMAX.match(url)
+    if remax:
+        palabras = re.sub(r"-{2,}", "-", re.sub(r"\d{7,}", "", remax.group(2))).strip("-")
+        return remax.group(1) + (f"{palabras}-" if palabras else "") + remax.group(3)
     encontrada = _URL_C21.match(url)
     if not encontrada:
         return re.sub(r"\d{7,}", "", url)

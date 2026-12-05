@@ -15,7 +15,7 @@ from atlas.captura import Corrida, EstadoCorrida, capturar_remax, resumen_markdo
 from atlas.errores import Bloqueada, ErrorFuente, FormaCambiada
 from atlas.http import ClienteEducado, PoliticaReintentos
 from conftest import HacerCliente
-from remax_falso import PERSONALES, ROBOTS_PROHIBE_TODO, VERSION, RemaxFalso, aviso, lote
+from remax_falso import CODIGO_ASESOR, PERSONALES, ROBOTS_PROHIBE_TODO, VERSION, RemaxFalso, aviso, lote
 
 AHORA = datetime(2026, 12, 5, 10, 17, tzinfo=UTC)
 CATALOGO = Path(__file__).resolve().parents[1] / "config" / "fuentes.yaml"
@@ -148,8 +148,11 @@ def test_saneado_deja_solo_la_lista_blanca() -> None:
     limpio = saneador.sanear(aviso(1))
     texto = json.dumps(limpio, ensure_ascii=False)
     _sin_personales(texto)
-    for campo in ("MLSID", "slug", "presentation_agent", "multimedias", "default_imagen", "agent_id"):
+    for campo in ("MLSID", "presentation_agent", "multimedias", "default_imagen", "agent_id"):
         assert campo not in limpio
+    # El slug pasa (es el enlace a la ficha) y lleva el código MLS; fuera del slug, el código no aparece.
+    assert limpio["slug"] == f"venta-departamento-ciudad-inventada-zona-inventada-{CODIGO_ASESOR}-1"
+    assert CODIGO_ASESOR not in json.dumps({k: v for k, v in limpio.items() if k != "slug"})
     assert limpio["agent"] == {"office": {"id": 7, "office_id": 999000, "name": "Oficina Inventada"}}
     assert limpio["location"]["first_address"] == "Calle Inventada 1"
     assert set(limpio["price"]) == {"amount", "currency_id", "price_in_dollars", "exchange_rate_amount", "updated_at"}

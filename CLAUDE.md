@@ -13,7 +13,8 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
    `src/atlas/c21.py` y en `src/atlas/remax.py`). Un campo nuevo se descarta y se cuenta en `campos_descartados`. Agregar
    un campo a la lista es una decisión explícita, con motivo, nunca para «ver qué trae».
 3. **Nada personal.** Nunca se guardan nombre, teléfono, correo, WhatsApp, foto ni id de asesores.
-   En RE/MAX tampoco el código MLS ni el slug de la ficha: los dos llevan el código interno del asesor.
+   En RE/MAX tampoco el código MLS como campo aparte (lleva el código interno del asesor); el slug sí
+   se guarda, porque es el enlace público a la ficha (decisión del 5-dic-2026).
    Los teléfonos y correos dentro de textos libres se quitan al leer (`sin_contactos`).
 4. **Nunca imprimir el crudo.** Ni en logs, ni en el resumen del job, ni como artefacto de Actions,
    ni en un issue. Se imprimen conteos, códigos HTTP y cabeceras (`server`, `cf-ray`, `content-type`).

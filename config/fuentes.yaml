@@ -54,8 +54,9 @@ fuentes:
       tope de páginas en esas rutas; unas 290 páginas por día): la primera página en HTML (el estado
       viene en data-page) y las demás con las cabeceras de Inertia y la recarga parcial documentada
       (solo listingsData). Un 409 (versión nueva de los recursos) se repite en HTML; un 429 detiene
-      la corrida. El código MLS y el slug de la ficha llevan el código interno del asesor: no se
-      guardan, así que el enlace a la ficha no se publica. Qué se lee y qué se publica: FUENTES.md;
+      la corrida. El código MLS lleva el código interno del asesor y no se guarda aparte; el slug de
+      la ficha termina con él y sí se guarda (decisión del 5-dic-2026), para publicar el enlace al
+      aviso como en C21 (https://remax.bo/propiedad/{slug}). Qué se lee y qué se publica: FUENTES.md;
       método: docs/metodo.md §24.
 
   - id: infocasas
