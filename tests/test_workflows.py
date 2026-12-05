@@ -53,3 +53,45 @@ def test_las_fichas_van_al_crudo_despues_de_normalizar() -> None:
     fichas = next(p for p in _pasos("diario.yml") if p.get("name") == "Fichas de C21")
     assert "--privado crudo-repo" in fichas["run"]
     assert "--tope" in fichas["run"]
+
+
+def test_remax_se_captura_y_se_empuja_sin_detener_a_c21() -> None:
+    pasos = _pasos("diario.yml")
+    nombres = [p.get("name") for p in pasos]
+    assert (
+        nombres.index("Capturar C21")
+        < nombres.index("Empujar al repo del crudo")
+        < nombres.index("Capturar RE/MAX")
+        < nombres.index("Empujar RE/MAX al repo del crudo")
+        < nombres.index("Normalizar")
+    )
+    por_nombre = {p.get("name"): p for p in pasos}
+    for portal, paso in (("c21", "Capturar C21"), ("remax", "Capturar RE/MAX")):
+        captura = por_nombre[paso]
+        # Cada captura guarda su código y nunca hace fallar el paso: lo demás corre igual.
+        assert captura["run"].lstrip().startswith("set +e")
+        assert f"--portal {portal}" in captura["run"]
+        assert 'echo "codigo=$?"' in captura["run"]
+        assert captura["if"] == f"steps.decidir.outputs.correr_{portal} == 'true'"
+        assert "timeout-minutes" not in captura
+    assert "timeout 40m atlas capturar --portal remax" in por_nombre["Capturar RE/MAX"]["run"]
+    empuje = por_nombre["Empujar RE/MAX al repo del crudo"]
+    assert "empujar.sh crudo-repo" in empuje["run"]
+    assert '"remax ${fecha}' in empuje["run"]
+    assert "steps.captura_remax.outputs.estado" in empuje["run"]
+    # La repesca decide por portal.
+    decidir = por_nombre["¿Hace falta correr?"]["run"]
+    assert "for portal in c21 remax" in decidir
+    assert 'atlas estado-hoy --portal "$portal"' in decidir
+    # El resultado mira las dos capturas.
+    resultado = por_nombre["Resultado"]["run"]
+    assert "steps.captura.outputs.codigo" in resultado
+    assert "steps.captura_remax.outputs.codigo" in resultado
+    flujo = yaml.safe_load((WORKFLOWS / "diario.yml").read_text(encoding="utf-8"))
+    assert flujo["jobs"]["capturar"]["timeout-minutes"] >= 90
+
+
+def test_el_humo_prueba_los_dos_portales() -> None:
+    pasos = [p for p in _pasos("humo.yml") if "atlas humo" in p.get("run", "")]
+    assert [p["run"].strip() for p in pasos] == ["atlas humo --portal c21", "atlas humo --portal remax"]
+    assert pasos[1]["if"] == "success() || failure()"

@@ -1,7 +1,8 @@
-# Prueba de humo: ¿el runner de GitHub llega a C21 sin desafío de Cloudflare?
-# Hace dos pedidos (robots.txt y la página 1 del listado de venta) e informa el código HTTP,
-# las cabeceras server, cf-ray y content-type, si hubo desafío y totalHits. Nunca imprime el cuerpo.
-# Si hay desafío o 403, es un «no» hasta hablar con C21: no se reintenta ni se evade.
+# Prueba de humo: ¿el runner de GitHub llega a C21 y a RE/MAX sin desafío?
+# A cada portal le hace dos pedidos (robots.txt y la página 1 del listado de venta) e informa el código
+# HTTP, las cabeceras server, cf-ray y content-type, si hubo desafío y el total declarado. Nunca imprime
+# el cuerpo. Si hay desafío, 403 o 429, es un «no» hasta hablar con el portal: no se reintenta ni se evade.
+# Un portal que no pasa no impide probar el otro.
 name: Humo
 
 on:
@@ -27,4 +28,8 @@ jobs:
         run: pip install -e .
 
       - name: Dos pedidos a C21
-        run: atlas humo
+        run: atlas humo --portal c21
+
+      - name: Dos pedidos a RE/MAX
+        if: success() || failure()
+        run: atlas humo --portal remax
