@@ -43,7 +43,7 @@ def test_unidades_de_los_dos_portales_sin_duplicar(tmp_path: Path) -> None:
     assert "RE/MAX" in datos["aviso"]
     assert "Precio pedido, no de cierre" in datos["aviso"]
     assert "una vez" in datos["aviso"]
-    assert [o["n"] for o in datos["oferta"]] == [6]
+    assert [o["n"] for o in datos["oferta_corredor"]] == [6]
 
 
 def test_el_contrato_sigue_valiendo_sin_las_claves_nuevas() -> None:
