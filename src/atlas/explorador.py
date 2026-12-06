@@ -19,7 +19,7 @@ import duckdb
 import h3
 
 from atlas import corredores as corredores_mod
-from atlas.corredores import CORREDORES_DEMO
+from atlas.corredores import DEFINICIONES
 from atlas.derivar import N_MINIMO
 
 VARIABLE_ENTORNO = "ATLAS_DUCKDB"
@@ -46,7 +46,7 @@ DORMITORIOS: dict[str, str] = {
 #: Etiquetas cortas, para botones y ejes.
 ETAPAS_CORTAS: dict[str, str] = {**ETAPAS, "a_estrenar": "A estrenar"}
 DORMITORIOS_CORTOS: dict[str, str] = {"mono": "Mono", "1": "1", "2": "2", "3": "3", "4+": "4+", "sin_dato": "Sin dato"}
-NOMBRES_CORREDORES = {d.id: d.nombre for d in CORREDORES_DEMO}
+NOMBRES_CORREDORES = {d.id: d.nombre for d in DEFINICIONES}
 #: Cortes fijos (avisos por hexágono) para el mapa: 1, 2–3, 4–6, 7–10, 11 o más.
 CORTES_HEXAGONOS = (1, 3, 6, 10)
 

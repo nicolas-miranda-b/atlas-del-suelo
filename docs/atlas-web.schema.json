@@ -790,6 +790,32 @@
           "title": "Anillo",
           "type": "array"
         },
+        "ciudad": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ciudad o área urbana; null en los corredores que no la declaran",
+          "title": "Ciudad"
+        },
+        "departamento": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "departamento del corredor («Santa Cruz», «La Paz»…)",
+          "title": "Departamento"
+        },
         "estado": {
           "enum": [
             "borrador",
