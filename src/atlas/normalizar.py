@@ -382,8 +382,12 @@ OPERACIONES_REMAX: dict[str, str] = {"venta": "venta", "alquiler": "alquiler", "
 #: ``subtype_property.name`` de RE/MAX (sin acentos, en minúsculas) → tipo, por palabras y en este orden:
 #: «Casa con Espacio Comercial» es casa, «Terreno Comercial» es terreno, «Condominio / Departamento» es
 #: departamento y «Estudio/Monoambiente» es un departamento de 0 dormitorios. Lo que no calza es ``otro``.
+#: «edificio» va antes que «apartamento»: «Hotel/Edificio de apartamentos» y «Edificio de apartamentos
+#: entero» son un inmueble completo, no una unidad (llegaban como departamento con decenas de dormitorios);
+#: «Apartamento con servicio de hotel» sí es una unidad.
 REGLAS_TIPO_REMAX: tuple[tuple[tuple[str, ...], str], ...] = (
     (("garaje", "baulera", "parqueo"), "otro"),
+    (("edificio",), "edificio"),
     (("monoambiente", "estudio", "departamento", "penthouse", "duplex", "apartamento", "loft"), "departamento"),
     (("casa", "quinta", "chalet", "condominio"), "casa"),
     (("terreno", "lote"), "terreno"),
