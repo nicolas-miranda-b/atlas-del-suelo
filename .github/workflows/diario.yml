@@ -17,6 +17,10 @@
 # crudo, que se empuja de nuevo. `atlas tipo-cambio` relee el BCB. Normalizar es idempotente: si un
 # día quedó sin normalizar (o sin su capa privada), la corrida siguiente lo recupera.
 #
+# Relleno (a mano): la entrada `desde` (AAAA-MM-DD) hace que normalizar reconstruya desde el crudo
+# todos los días desde esa fecha, por ejemplo tras un arreglo de normalización. Con `modo: repesca` no
+# se recaptura lo que hoy ya está completo. Ver docs/metodo.md §8.
+#
 # `atlas fichas` pide la ficha de los avisos nuevos o cambiados dentro de un corredor (tope diario de
 # 150, 3 s entre pedidos) y guarda la descripción saneada en fichas/ del crudo, nunca en los datos.
 #
@@ -40,6 +44,11 @@ on:
         type: choice
         options: [captura, repesca]
         default: repesca
+      desde:
+        description: "relleno: AAAA-MM-DD para normalizar de nuevo desde el crudo todos los días desde esa fecha (vacío: solo lo pendiente)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -84,9 +93,21 @@ jobs:
       - name: Clonar el repo del crudo
         run: git clone --quiet --depth 1 "$REPO_CRUDO" crudo-repo
 
+      # El relleno (`desde`) se valida antes de capturar nada: una fecha mal escrita detiene el job acá.
+      # Llega por env y nunca se interpola en el script.
       - name: ¿Hace falta correr?
         id: decidir
+        env:
+          DESDE: ${{ inputs.desde }}
         run: |
+          if [ -n "$DESDE" ]; then
+            if ! [[ "$DESDE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || [ "$(date -u -d "$DESDE" +%F 2>/dev/null)" != "$DESDE" ]; then
+              echo "::error::«desde» tiene que ser una fecha AAAA-MM-DD válida."
+              exit 1
+            fi
+            echo "Relleno: se normaliza de nuevo desde el crudo todo lo que hay desde el ${DESDE}."
+          fi
+          echo "desde=$DESDE" >> "$GITHUB_OUTPUT"
           modo="captura"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             modo="${{ inputs.modo }}"
@@ -150,8 +171,17 @@ jobs:
       # derivadas (etapa 3) no los cuentan como ausencia uniendo con corridas.completa.
       # Lo privado (coordenada exacta, calle, título...) va al clon del crudo, que nunca se publica;
       # al repo de datos solo van las capas públicas.
+      # Con `desde` (relleno, solo a mano) se reconstruyen desde el crudo todos los días desde esa fecha,
+      # capa privada incluida (docs/metodo.md §8); sin él, solo lo pendiente.
       - name: Normalizar
-        run: atlas normalizar --crudo crudo-repo --datos datos-repo --privado crudo-repo
+        env:
+          DESDE: ${{ steps.decidir.outputs.desde }}
+        run: |
+          if [ -n "$DESDE" ]; then
+            atlas normalizar --crudo crudo-repo --datos datos-repo --privado crudo-repo --desde "$DESDE"
+          else
+            atlas normalizar --crudo crudo-repo --datos datos-repo --privado crudo-repo
+          fi
 
       # El tipo de cambio no detiene nada: si el BCB no responde, se avisa y se sigue.
       - name: Tipo de cambio del BCB
@@ -179,10 +209,13 @@ jobs:
             versiones_privadas fichas
 
       - name: Empujar al repo de datos
+        env:
+          DESDE: ${{ steps.decidir.outputs.desde }}
         run: |
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           fecha="$(TZ=America/La_Paz date +%F)"
-          bash .github/scripts/empujar.sh datos-repo "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})" \
+          bash .github/scripts/empujar.sh datos-repo \
+            "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }}${DESDE:+; relleno desde $DESDE})" \
             avistamientos versiones corridas tipo_cambio
 
       # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. La base se deriva

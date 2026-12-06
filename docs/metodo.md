@@ -182,6 +182,13 @@ primero que se procesa. Volver a correr sobre los mismos días reescribe los mis
 nada. En cada día se escriben primero las versiones privadas y públicas, y al final los
 avistamientos, que marcan el día como hecho.
 
+**Relleno en el workflow.** Como solo el workflow empuja a los repos del crudo y de datos, el relleno se
+pide a mano con la entrada `desde` de `diario.yml`, que llega al paso Normalizar como `--desde`:
+`gh workflow run diario.yml -f modo=repesca -f desde=AAAA-MM-DD`. Sirve para corregir avisos ya
+guardados tras un arreglo de normalización (un `tipo` o una `operacion` mal leídos) o tras cambiar la
+receta de las huellas. Con `modo=repesca` no se recaptura lo que hoy ya está completo; la fecha se
+valida en el shell (AAAA-MM-DD de un día que existe) antes de capturar nada.
+
 **Corridas: copia, no referencia.** `corridas/` se copia byte a byte del crudo (todos los días cuyo
 archivo cambió, también los días sin partición de avisos, como un `bloqueada`). Así las derivadas y
 el repo de datos no dependen del repo del crudo, y una repesca que agrega una fila vuelve a copiar
@@ -527,8 +534,14 @@ cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-d
   sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
 
 `--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
-(inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
-enlaces. Está en `outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
+(inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`.
+Las unidades se reparten entre `c21` y `remax` (RE/MAX pesa más entre las que no tienen proyecto, porque
+sin título no lo nombra; §25) y unas pocas de C21 están también en RE/MAX: cuentan una vez y van en
+`calidad.duplicados_entre_portales` y en `cobertura.atlas.duplicados_descontados`. Cada unidad lleva un
+enlace con la forma de la ficha de su portal pero en un dominio reservado que no resuelve
+(`https://c21.ejemplo.invalid/propiedad/00042_departamento-de-ejemplo`,
+`https://remax.ejemplo.invalid/propiedad/departamento-de-ejemplo-0-17`): no apunta a ningún aviso. Está en
+`outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
 
 ## 21. Publicación (apagada)
 

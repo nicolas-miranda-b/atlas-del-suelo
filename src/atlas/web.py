@@ -16,8 +16,9 @@ Contenido (ver ``docs/metodo.md`` §20):
   de los últimos 60 días (como mucho 200);
 * ``calidad``: cuánto falta (sin proyecto, sin dormitorios, sin etapa...).
 
-:func:`ejemplo` arma un ``atlas.json`` **sintético** (``"ejemplo": true``) con proyectos, nombres y
-precios inventados, para que el sitio tenga con qué trabajar mientras no se publica.
+:func:`ejemplo` arma un ``atlas.json`` **sintético** (``"ejemplo": true``) con proyectos, nombres,
+precios y enlaces inventados (unidades de C21 y de RE/MAX, con unos pocos repetidos entre portales
+contados una vez), para que el sitio tenga con qué trabajar mientras no se publica.
 """
 
 from __future__ import annotations
@@ -784,13 +785,15 @@ def _cobertura(base: Path, cobertura: Cobertura | None) -> dict[str, Any]:
     return {"cobertura": modulo.seccion_web(modulo.medir(base, cobertura.ambito_atlas), cobertura)}
 
 
-def _cobertura_ejemplo(unidades: list[dict[str, Any]], fecha: date, cobertura: Cobertura | None) -> dict[str, Any]:
+def _cobertura_ejemplo(
+    unidades: list[dict[str, Any]], fecha: date, cobertura: Cobertura | None, duplicados: int
+) -> dict[str, Any]:
     """En el ejemplo, la oferta es la de las unidades inventadas (las cifras oficiales son las reales)."""
     if cobertura is None:
         return {}
     from atlas import cobertura as modulo
 
-    oferta = modulo.oferta_de_unidades(unidades, fecha.isoformat())
+    oferta = modulo.oferta_de_unidades(unidades, fecha.isoformat(), duplicados=duplicados)
     return {"cobertura": modulo.seccion_web(oferta, cobertura, ejemplo=True)}
 
 
@@ -950,6 +953,36 @@ _PREFIJOS = ("Edificio", "Condominio", "Torre")
 #: USD/m² base de cada corredor en el ejemplo (inventado, del orden de lo publicado).
 _BASE_EJEMPLO = {"equipetrol": 1650.0, "zona-norte": 1250.0, "urubo": 1150.0}
 _M2_EJEMPLO = {0: (30, 45), 1: (45, 72), 2: (70, 115), 3: (110, 175), 4: (160, 260)}
+#: Peso de RE/MAX en el ejemplo (inventado): sin título no nombra proyectos (§25), así que pesa más
+#: entre las unidades sin proyecto que entre las de un proyecto.
+_PESO_REMAX_EJEMPLO = {"con_proyecto": 0.2, "sin_proyecto": 0.55}
+#: Fracción de unidades de C21 del ejemplo que también están en RE/MAX (cuentan una vez, por C21).
+_DUPLICADO_EJEMPLO = 0.03
+
+
+def _url_ejemplo(portal: str, numero: int) -> str:
+    """Un enlace con la forma de la ficha de cada portal, pero en un dominio reservado (``.invalid``,
+    RFC 2606): no resuelve ni lleva a ningún aviso."""
+    if portal == "remax":
+        return f"https://remax.ejemplo.invalid/propiedad/departamento-de-ejemplo-0-{numero}"
+    return f"https://c21.ejemplo.invalid/propiedad/{numero:05d}_departamento-de-ejemplo"
+
+
+def _portales_ejemplo(unidades: list[dict[str, Any]], semilla: int) -> int:
+    """Reparte las unidades del ejemplo entre C21 y RE/MAX (con su enlace ficticio) y devuelve cuántas
+    unidades de C21 también estaban en RE/MAX: ese aviso de RE/MAX no se agrega (§25)."""
+    rng = random.Random(semilla + 1)  # aparte: los precios y proyectos del ejemplo no cambian
+    numeros: Counter[str] = Counter()
+    duplicados = 0
+    for unidad in unidades:
+        peso = _PESO_REMAX_EJEMPLO["con_proyecto" if unidad["p"] else "sin_proyecto"]
+        portal = "remax" if rng.random() < peso else "c21"
+        numeros[portal] += 1
+        unidad["f"], unidad["url"] = portal, _url_ejemplo(portal, numeros[portal])
+        if portal == "c21" and rng.random() < _DUPLICADO_EJEMPLO:
+            duplicados += 1
+            numeros["remax"] += 1  # el aviso de RE/MAX existe, pero no va a las unidades
+    return duplicados
 
 
 def _nombre_ejemplo(rng: random.Random, id_corredor: str, numero: int) -> str:
@@ -1140,6 +1173,7 @@ def ejemplo(
                 }
             )
     cambios.sort(key=lambda c: (c["fecha"], -_ORDEN_CAMBIOS[c["tipo"]]), reverse=True)
+    duplicados = _portales_ejemplo(unidades, semilla)
     calidad = {
         "unidades_sin_proyecto": sum(1 for u in unidades if u["p"] is None),
         "unidades_sin_dormitorios": sum(1 for u in unidades if u["d"] is None),
@@ -1148,12 +1182,13 @@ def ejemplo(
         "coordenadas_sospechosas_excluidas": rng.randint(20, 60),
         "unidades_con_ficha": round(len(unidades) * 0.4),
         "saltos_absurdos_excluidos": 1,
+        "duplicados_entre_portales": duplicados,
     }
     return validar(
         {
             "version": VERSION,
             "ejemplo": True,
-            "aviso": "EJEMPLO SINTÉTICO: proyectos, nombres y precios inventados. " + AVISO,
+            "aviso": "EJEMPLO SINTÉTICO: proyectos, nombres, precios y enlaces inventados. " + AVISO,
             "fecha_datos": fecha_datos.isoformat(),
             "primera_fecha": primera_fecha.isoformat(),
             "tc": {"valor": 12.03, "fecha": fecha_datos.isoformat(), "fuente": "BCB, tipo de cambio oficial (ejemplo)"},
@@ -1165,7 +1200,7 @@ def ejemplo(
             "calidad": calidad,
         }
         | _lote(zonas, unidades)
-        | _cobertura_ejemplo(unidades, fecha_datos, cobertura)
+        | _cobertura_ejemplo(unidades, fecha_datos, cobertura, duplicados)
     )
 
 

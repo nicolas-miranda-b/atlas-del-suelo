@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
@@ -203,8 +204,20 @@ def test_el_ejemplo_es_sintetico_determinista_y_es_el_del_repo() -> None:
     datos = web.ejemplo(lista, zonas=zonas, cobertura=cifras)
     assert datos["ejemplo"] is True
     assert datos["aviso"].startswith("EJEMPLO SINTÉTICO")
-    assert all(u["url"] is None for u in datos["unidades"])
     assert datos == web.ejemplo(lista, zonas=zonas, cobertura=cifras)
+    # Dos portales; RE/MAX pesa más entre las unidades sin proyecto (sin título no lo nombra).
+    unidades = datos["unidades"]
+    assert Counter(u["f"] for u in unidades) == {"c21": 590, "remax": 271}
+    assert Counter(u["f"] for u in unidades if u["p"] is None) == {"c21": 79, "remax": 137}
+    # Unas pocas de C21 también estaban en RE/MAX: cuentan una vez, por C21.
+    assert datos["calidad"]["duplicados_entre_portales"] == 23
+    assert datos["cobertura"]["atlas"]["portales"] == ["c21", "remax"]
+    assert datos["cobertura"]["atlas"]["duplicados_descontados"] == 23
+    # Enlaces con la forma de cada portal, en un dominio reservado que no resuelve; ninguno repetido.
+    for unidad in unidades:
+        assert unidad["url"].startswith(f"https://{unidad['f']}.ejemplo.invalid/propiedad/")
+        assert "departamento-de-ejemplo" in unidad["url"]
+    assert len({u["url"] for u in unidades}) == len(unidades)
     guardado = json.loads((RAIZ / "outputs" / "web" / "atlas-ejemplo.json").read_text(encoding="utf-8"))
     assert guardado == datos
     assert len(json.dumps(datos, ensure_ascii=False, separators=(",", ":")).encode()) < 400_000

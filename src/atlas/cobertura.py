@@ -411,11 +411,14 @@ def seccion_web(oferta: Oferta, cobertura: Cobertura, *, ejemplo: bool = False) 
     }
 
 
-def oferta_de_unidades(unidades: Sequence[Mapping[str, Any]], fecha: str) -> Oferta:
-    """Una :class:`Oferta` desde las ``unidades`` de un ``atlas.json`` (para el ejemplo sintético)."""
-    oferta = Oferta(fecha=fecha)
+def oferta_de_unidades(unidades: Sequence[Mapping[str, Any]], fecha: str, *, duplicados: int | None = None) -> Oferta:
+    """Una :class:`Oferta` desde las ``unidades`` de un ``atlas.json`` (para el ejemplo sintético).
+
+    Las unidades ya cuentan una vez: los repetidos entre portales no están entre ellas, y
+    ``duplicados`` dice cuántos se descontaron (nulo: no se sabe)."""
+    oferta = Oferta(fecha=fecha, duplicados=duplicados)
     for unidad in unidades:
-        oferta.sumar("ejemplo", unidad.get("e"), unidad.get("m2"), False, False)
+        oferta.sumar(unidad.get("f") or "ejemplo", unidad.get("e"), unidad.get("m2"), False, False)
     return oferta
 
 
