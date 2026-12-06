@@ -38,8 +38,9 @@ avisos actuales (activo, ausente o retirado tras 3 corridas completas sin verlo)
 con el tipo de cambio del día, el historial de precios, los **proyectos** (edificios y condominios
 armados con los avisos que los publican) y la oferta por corredor y mes. Los títulos se leen con reglas
 y, para lo que las reglas no resuelven, con un modelo de lenguaje opcional que nunca fija precios.
-Los corredores (Equipetrol, Zona Norte y Urubó como control) son polígonos borrador en
-[config/corredores.geojson](config/corredores.geojson).
+Los corredores son polígonos borrador en [config/corredores.geojson](config/corredores.geojson):
+Equipetrol, Zona Norte, Zona Oeste y Urubó (como control) en Santa Cruz, la Zona Sur de La Paz y la Zona
+Norte y Sarco en Cochabamba ([docs/metodo.md](docs/metodo.md) §26).
 
 **Etapa 4: fichas y datos para el sitio.** `atlas fichas` lee, con un tope diario, la ficha de los
 avisos nuevos o cambiados dentro de un corredor: la descripción (que queda en privado) completa la etapa,
@@ -83,8 +84,8 @@ atlas normalizar --crudo <dir> --datos <dir> --privado <dir>  # lo pendiente; --
 atlas tipo-cambio --datos <dir>               # serie del BCB; --html <archivo> lee una página guardada
 atlas fichas --datos <dir> --privado <dir>    # fichas de avisos nuevos o cambiados en un corredor (150 por día)
 atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: sin columnas privadas
-atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
-atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON público del sitio; --ejemplo: sintético
+atlas corredores-borrador --duckdb datos.duckdb                     # agrega los borradores que faltan; --rehacer
+atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON del sitio; --ejemplo, --departamento
 atlas lote --zona f3-cristo-redentor --superficie 1000 --frente 25  # capacidad y precio máximo de un lote
 atlas cobertura --duckdb datos.duckdb                               # oferta nueva vista contra permisos y censos
 ```

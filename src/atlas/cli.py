@@ -172,21 +172,39 @@ def _derivar(args: argparse.Namespace) -> int:
 
 
 def _corredores_borrador(args: argparse.Namespace) -> int:
+    import json
+
     import duckdb
 
-    from atlas import corredores
-
+    definiciones = [
+        d for d in corredores.DEFINICIONES if args.departamento is None or d.departamento == args.departamento
+    ]
+    if not definiciones:
+        print(f"corredores-borrador: no hay corredores definidos en {args.departamento!r}", file=sys.stderr)
+        return 2
+    anterior = json.loads(args.salida.read_text(encoding="utf-8")) if args.salida.is_file() else None
+    referencia: dict[str, int] = {}
     with duckdb.connect(str(args.duckdb), read_only=True) as con:
         fecha = con.execute("select valor from meta where clave = 'fecha_datos'").fetchone()
-        puntos = con.execute(
-            "select zona, lat, lon from avisos_actuales "
-            "where coordenada_util and departamento = ? and zona is not null order by portal, id_aviso",
-            [args.departamento],
-        ).fetchall()
-    definiciones = [d for d in corredores.CORREDORES_DEMO if d.departamento == args.departamento]
-    coleccion = corredores.borrador(puntos, definiciones, fecha=fecha[0] if fecha else "")
+
+        def puntos(departamento: str) -> list[tuple[str, float, float]]:
+            filas: list[tuple[str, float, float]] = con.execute(
+                "select zona, lat, lon from avisos_actuales "
+                "where coordenada_util and departamento = ? and zona is not null order by portal, id_aviso",
+                [departamento],
+            ).fetchall()
+            referencia[departamento] = len(filas)
+            return filas
+
+        coleccion, nuevos = corredores.completar(
+            anterior, definiciones, puntos, fecha=fecha[0] if fecha else "", rehacer=args.rehacer
+        )
     corredores.escribir(args.salida, coleccion)
-    print(f"{len(coleccion['features'])} corredores borrador con {len(puntos)} avisos de referencia en {args.salida}")
+    avisos = ", ".join(f"{k}: {v}" for k, v in referencia.items()) or "ninguno"
+    print(
+        f"{len(coleccion['features'])} corredores en {args.salida}; nuevos: {', '.join(nuevos) or 'ninguno'} "
+        f"(avisos de referencia: {avisos})"
+    )
     return 0
 
 
@@ -200,6 +218,8 @@ def _exportar_web(args: argparse.Namespace) -> int:
     if args.salida is None:
         return 0 if args.esquema is not None else 2
     lista = corredores.cargar(args.config / "corredores.geojson")
+    if args.departamento:
+        lista = [c for c in lista if c.departamento in args.departamento]
     zonas = None
     carpeta = args.normativa or args.config / "normativa"
     if not args.sin_lote and carpeta.is_dir():
@@ -421,13 +441,24 @@ def construir_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("corredores-borrador", help="polígonos borrador de los corredores desde un datos.duckdb local")
     p.add_argument("--duckdb", required=True, type=Path, help="base local de atlas derivar")
     p.add_argument("--salida", type=Path, default=Path("config/corredores.geojson"))
-    p.add_argument("--departamento", default="Santa Cruz")
+    p.add_argument("--departamento", default=None, help="solo los corredores de este departamento (por omisión, todos)")
+    p.add_argument(
+        "--rehacer",
+        action="store_true",
+        help="vuelve a derivar los corredores ya dibujados (por omisión se conservan y solo se agregan los que faltan)",
+    )
     p.set_defaults(funcion=_corredores_borrador)
 
     p = sub.add_parser("exportar-web", help="atlas.json público para la página del sitio (contrato versión 1)")
     p.add_argument("--duckdb", type=Path, default=None, help="base de atlas derivar (local o pública)")
     p.add_argument("--salida", type=Path, default=None, help="archivo atlas.json (se reemplaza entero)")
     p.add_argument("--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson")
+    p.add_argument(
+        "--departamento",
+        action="append",
+        default=None,
+        help="solo los corredores de este departamento (se repite; por omisión, todos)",
+    )
     p.add_argument(
         "--anterior", type=Path, default=None, help="atlas.json de la corrida anterior (para la entrega reprogramada)"
     )

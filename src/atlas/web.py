@@ -8,7 +8,8 @@ escribirse.
 
 Contenido (ver ``docs/metodo.md`` §20):
 
-* ``corredores``: los polígonos de ``config/corredores.geojson`` (anillo exterior, [lon, lat]);
+* ``corredores``: los polígonos de ``config/corredores.geojson`` (anillo exterior, [lon, lat]), con su
+  departamento y su ciudad: hay corredores de varias ciudades y el sitio filtra por esas claves;
 * ``proyectos``: los proyectos de un corredor, con etapa, entrega anunciada y su fuente;
 * ``unidades``: los departamentos en venta activos dentro de un corredor (para los comparables);
 * ``oferta_corredor``: n, USD/m² (p10, mediana, p90) y mezcla por dormitorios y etapa, por mes;
@@ -43,6 +44,9 @@ if TYPE_CHECKING:
 
 VERSION = 1
 N_MINIMO = 5
+#: Más dormitorios que esto en «un departamento» es un edificio entero mal rotulado (RE/MAX llama
+#: «Hotel/Edificio de apartamentos» a un edificio y la normalización lo deja como departamento): va sin dato.
+MAX_DORMITORIOS = 10
 DIAS_CAMBIOS = 60
 MAX_CAMBIOS = 200
 FUENTE = "Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), listados públicos"
@@ -86,6 +90,11 @@ class CorredorWeb(_Modelo):
     nombre: str
     estado: Literal["borrador", "revisado"]
     anillo: list[tuple[float, float]] = Field(min_length=4, description="[lon, lat], 4 decimales, cerrado")
+    # Agregadas después de la versión 1 del contrato (corredores de varias ciudades, docs/metodo.md §26).
+    departamento: str | None = Field(default=None, description="departamento del corredor («Santa Cruz», «La Paz»…)")
+    ciudad: str | None = Field(
+        default=None, description="ciudad o área urbana; null en los corredores que no la declaran"
+    )
 
 
 class EntregaWeb(_Modelo):
@@ -116,7 +125,7 @@ class ProyectoWeb(_Modelo):
 class UnidadWeb(_Modelo):
     p: str | None = Field(description="id de proyecto o null (sin asignar)")
     c: str
-    d: int | None = Field(ge=0, le=10, description="dormitorios; 0 = monoambiente")
+    d: int | None = Field(ge=0, le=MAX_DORMITORIOS, description="dormitorios; 0 = monoambiente")
     m2: float | None
     usd: int | None
     um2: int | None = Field(description="USD/m²; null si no es plausible")
@@ -485,6 +494,11 @@ def _entero(valor: float | None) -> int | None:
     return None if valor is None else round(valor)
 
 
+def _dormitorios(valor: int | None) -> int | None:
+    """Los dormitorios del aviso, o nulo si no son plausibles para un departamento."""
+    return valor if valor is not None and 0 <= valor <= MAX_DORMITORIOS else None
+
+
 def _fecha(valor: date | None) -> str | None:
     return valor.isoformat() if valor else None
 
@@ -557,6 +571,8 @@ def corredores_web(lista: Sequence[corredores.Corredor]) -> list[dict[str, Any]]
             "nombre": c.nombre,
             "estado": c.estado if c.estado in ("borrador", "revisado") else "borrador",
             "anillo": _anillo(c),
+            "departamento": c.departamento,
+            "ciudad": c.ciudad,
         }
         for c in lista
         if c.poligonos
@@ -784,13 +800,23 @@ def _cobertura(base: Path, cobertura: Cobertura | None) -> dict[str, Any]:
     return {"cobertura": modulo.seccion_web(modulo.medir(base, cobertura.ambito_atlas), cobertura)}
 
 
-def _cobertura_ejemplo(unidades: list[dict[str, Any]], fecha: date, cobertura: Cobertura | None) -> dict[str, Any]:
-    """En el ejemplo, la oferta es la de las unidades inventadas (las cifras oficiales son las reales)."""
+def _cobertura_ejemplo(
+    unidades: list[dict[str, Any]],
+    fecha: date,
+    cobertura: Cobertura | None,
+    lista_corredores: Sequence[corredores.Corredor],
+) -> dict[str, Any]:
+    """En el ejemplo, la oferta es la de las unidades inventadas (las cifras oficiales son las reales).
+
+    Solo cuentan las unidades de corredores del departamento del ámbito (la cobertura es de Santa Cruz).
+    """
     if cobertura is None:
         return {}
     from atlas import cobertura as modulo
 
-    oferta = modulo.oferta_de_unidades(unidades, fecha.isoformat())
+    departamento = cobertura.ambito_atlas.departamento
+    del_ambito = {c.id for c in lista_corredores if c.departamento in (None, departamento)}
+    oferta = modulo.oferta_de_unidades([u for u in unidades if u["c"] in del_ambito], fecha.isoformat())
     return {"cobertura": modulo.seccion_web(oferta, cobertura, ejemplo=True)}
 
 
@@ -859,7 +885,7 @@ def exportar(
                 {
                     "p": proyecto,
                     "c": a["corredor"],
-                    "d": a["dormitorios"],
+                    "d": _dormitorios(a["dormitorios"]),
                     "m2": round(a["m2_construidos"], 1) if a["m2_construidos"] else None,
                     "usd": _entero(a["precio_usd"]),
                     "um2": _entero(a["usd_m2"]) if a["apto_agregados"] else None,
@@ -948,13 +974,45 @@ def _resumen_cobertura(cobertura: Mapping[str, Any] | None) -> str:
 
 _PREFIJOS = ("Edificio", "Condominio", "Torre")
 #: USD/m² base de cada corredor en el ejemplo (inventado, del orden de lo publicado).
-_BASE_EJEMPLO = {"equipetrol": 1650.0, "zona-norte": 1250.0, "urubo": 1150.0}
+_BASE_EJEMPLO = {
+    "equipetrol": 1650.0,
+    "zona-norte": 1250.0,
+    "urubo": 1150.0,
+    "zona-oeste": 1200.0,
+    "la-paz-zona-sur": 1000.0,
+    "cochabamba-norte": 1100.0,
+    "cochabamba-sarco": 1050.0,
+}
 _M2_EJEMPLO = {0: (30, 45), 1: (45, 72), 2: (70, 115), 3: (110, 175), 4: (160, 260)}
 
 
-def _nombre_ejemplo(rng: random.Random, id_corredor: str, numero: int) -> str:
-    """Un nombre inequívocamente ficticio: «Edificio de ejemplo E-01» (letra del corredor y número)."""
-    return f"{rng.choice(_PREFIJOS)} de ejemplo {id_corredor[:1].upper()}-{numero:02d}"
+def _nombre_ejemplo(rng: random.Random, sigla: str, numero: int) -> str:
+    """Un nombre inequívocamente ficticio: «Edificio de ejemplo E-01» (sigla del corredor y número)."""
+    return f"{rng.choice(_PREFIJOS)} de ejemplo {sigla}-{numero:02d}"
+
+
+def siglas_ejemplo(ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+    """``id → (prefijo de los ids de proyecto, sigla del nombre)``, sin repetir entre corredores.
+
+    El prefijo son las 3 primeras letras del id (sin guiones) y la sigla, la primera en mayúscula; si ya
+    las usó otro corredor, se alargan (``cochabamba-norte`` → ``coc``, ``C``; ``cochabamba-sarco`` → ``coch``, ``CS``).
+    """
+    salida: dict[str, tuple[str, str]] = {}
+    prefijos: set[str] = set()
+    siglas: set[str] = set()
+    for id_corredor in ids:
+        letras = id_corredor.replace("-", "")
+        prefijo = next(
+            (letras[:n] for n in range(3, len(letras) + 1) if letras[:n] not in prefijos),
+            letras + str(len(prefijos)),
+        )
+        partes = [p for p in id_corredor.split("-") if p]
+        candidatas = [letras[:1], "".join(p[0] for p in partes), *(letras[:n] for n in range(2, len(letras) + 1))]
+        sigla = next((s.upper() for s in candidatas if s.upper() not in siglas), prefijo.upper())
+        prefijos.add(prefijo)
+        siglas.add(sigla)
+        salida[id_corredor] = (prefijo, sigla)
+    return salida
 
 
 def _celda_dentro(rng: random.Random, corredor: corredores.Corredor) -> str:
@@ -986,7 +1044,9 @@ def ejemplo(
     meses = ("2026-10", "2026-11", "2026-12")
     oferta: list[dict[str, Any]] = []
     lista = [c for c in lista_corredores if c.poligonos]
+    siglas = siglas_ejemplo([c.id for c in lista])
     for corredor in lista:
+        prefijo, sigla = siglas[corredor.id]
         base = _BASE_EJEMPLO.get(corredor.id, 1200.0)
         cantidad = {"equipetrol": 26, "zona-norte": 34}.get(corredor.id, 12)
         for i in range(cantidad):
@@ -1002,7 +1062,7 @@ def ejemplo(
                 }
             nivel = base * rng.uniform(0.8, 1.25) * {"preventa": 0.92, "usado": 0.85}.get(etapa or "", 1.0)
             primera = primera_fecha + timedelta(days=rng.choice((0, 0, 0, rng.randrange(0, 64))))
-            id_proyecto = f"p-ej{corredor.id[:3]}{i:03d}"
+            id_proyecto = f"p-ej{prefijo}{i:03d}"
             n_unidades = rng.randint(1, 18)
             disponibles = 0
             precios = []
@@ -1030,7 +1090,7 @@ def ejemplo(
             proyectos.append(
                 {
                     "id": id_proyecto,
-                    "nombre": _nombre_ejemplo(rng, corredor.id, i + 1),
+                    "nombre": _nombre_ejemplo(rng, sigla, i + 1),
                     "corredor": corredor.id,
                     "h3": celda,
                     "lon": lon,
@@ -1165,7 +1225,7 @@ def ejemplo(
             "calidad": calidad,
         }
         | _lote(zonas, unidades)
-        | _cobertura_ejemplo(unidades, fecha_datos, cobertura)
+        | _cobertura_ejemplo(unidades, fecha_datos, cobertura, lista)
     )
 
 
