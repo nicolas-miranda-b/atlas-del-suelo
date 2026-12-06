@@ -415,7 +415,7 @@ grupos que pesan al menos 10 % y se toma el contorno exterior. Los vértices son
 redondeados a 4 decimales: ninguno es la coordenada de un aviso. No hace falta una biblioteca de
 geometría (no se agregó `shapely`): la unión es de celdas y el punto en polígono es par-impar.
 Corredores: Equipetrol, Zona Norte y Urubó como control. Los tiene que revisar una persona; el
-explorador los dibuja.
+explorador los dibuja. Desde el 5-dic-2026 hay cuatro más, en tres ciudades (§26).
 
 ## 16. Local y público
 
@@ -1006,3 +1006,121 @@ una en cada portal, son indistinguibles de una unidad publicada dos veces: se ma
 **En `atlas.json`** (cambios solo aditivos, el contrato sigue en versión 1): cada unidad lleva `f`
 (portal: `c21` o `remax`); `calidad` suma `duplicados_entre_portales` y `no_disponibles_excluidas`; el
 aviso nombra las dos fuentes y dice que una unidad en los dos portales se cuenta una vez.
+
+## 26. Corredores en varias ciudades (5-dic-2026)
+
+Cuatro corredores borrador nuevos: uno más en Santa Cruz, el primero de La Paz y dos en Cochabamba. Los
+tres de antes (Equipetrol, Zona Norte, Urubó) **no se tocaron**: Zona Norte espera los límites que dibuje
+una persona.
+
+### 26.1 Criterio
+
+Se midió con una base local de `atlas derivar` con los datos del 5-dic-2026 (los dos portales). La unidad
+es el **departamento en venta activo**, sin los que el portal marca vendidos o reservados y contando
+**una vez** la unidad publicada en los dos portales (§25). Se mide dentro del polígono (o por la
+etiqueta, si la coordenada no sirve), igual que `oferta_corredor_mes`.
+
+- **Umbral: al menos 80 departamentos** en el corredor (`corredores.UMBRAL_PROPUESTA`). Con menos, la
+  mediana por tipología (dormitorios) ya cae seguido bajo n = 5 y se oculta.
+- Las etiquetas de los dos portales que hablan del mismo lugar van al mismo corredor. Se vio celda por
+  celda (H3 de resolución 8) qué etiqueta del otro portal manda donde está cada una.
+- Un corredor es un lugar continuo: una zona que suma 80 entre pedazos sueltos no califica.
+
+### 26.2 Los corredores nuevos
+
+Conteos redondeados a la decena; medianas de USD/m² pedidos (no de cierre) redondeadas a la decena.
+«Etapa nueva» es preventa, en obra o a estrenar, y solo sale del título o de la ficha de C21: el listado
+de RE/MAX no trae título, así que en Cochabamba, donde RE/MAX pesa más, la etapa de casi todo es «sin dato».
+
+| Corredor (id) | Ciudad | Etiquetas de los portales | C21 | RE/MAX | Una vez | Etapa nueva | USD/m² |
+|---|---|---|---:|---:|---:|---:|---:|
+| Zona Oeste (`zona-oeste`) | Santa Cruz de la Sierra | Oeste, Las Palmas, Roca y Coronado, Urbari, Pirai, La Cuchilla | 100 | 80 | 170 | 30 | 1.190 |
+| Zona Sur (La Paz) (`la-paz-zona-sur`) | La Paz | Sur, Achumani, Calacoto, San Miguel, Cota Cota, Irpavi (y 10 barrios más de la zona) | 140 | 70 | 200 | 30 | 970 |
+| Zona Norte (Cochabamba) (`cochabamba-norte`) | Cochabamba | Norte, Cala Cala, Queru Queru, Queru Queru Alto, Temporal, Muyurina, Tupuraya, Aranjuez | 60 | 220 | 260 | 40 | 1.100 |
+| Sarco (Cochabamba) (`cochabamba-sarco`) | Cochabamba | Sarco, Condebamba, Mayorazgo | 10 | 110 | 120 | < 5 | 1.050 |
+
+C21 y RE/MAX son avisos activos de cada portal (con repetidos y no disponibles); «una vez» es lo que
+cuenta. Para comparar, con la misma medición: Equipetrol 600 (1.530 USD/m²), Zona Norte 700 (1.160) y
+Urubó 70 (1.390). La lista completa de etiquetas está en `config/corredores.geojson` y en
+`corredores.CORREDORES_PROPUESTOS`.
+
+### 26.3 Lo que no pasó
+
+| Zona | Departamentos (una vez) | Por qué no |
+|---|---:|---|
+| Santa Cruz, Centro (con Casco Viejo y Los Pozos de RE/MAX) | ≈ 60 | Bajo el umbral |
+| Santa Cruz, Sur y Este | ≈ 30 cada una | Bajo el umbral; además, muy extendidas |
+| Santa Cruz, Sirari (RE/MAX) | ≈ 90 | Casi todos sus avisos caen dentro de Equipetrol: es parte de ese corredor, no otro |
+| La Paz, Sopocachi | ≈ 30 | Bajo el umbral |
+| La Paz, Centro, Miraflores y Obrajes | ≈ 10 cada una | Bajo el umbral |
+| La Paz, Calacoto y San Miguel aparte de la Zona Sur | < 80 | No da para partir la Zona Sur en dos |
+| Cochabamba, Tiquipaya y Colcapirhua (oeste) | ≈ 100 en tres pedazos | Ningún pedazo llega a 40; son dos municipios distintos |
+| Cochabamba, Centro | ≈ 30 | Bajo el umbral |
+| Sucre, Tarija, Trinidad, Oruro, Potosí | ≈ 50 o menos por ciudad entera | Bajo el umbral |
+
+### 26.4 Cómo se dibujan (`corredores.borrador`, `corredores.completar`)
+
+El mismo método de §15, con dos cambios aditivos:
+
+- **Etiquetas juntas.** Un corredor tiene una etiqueta principal y otras (`DefinicionBorrador.otras`):
+  para la mayoría de cada celda cuentan como una sola zona. Sin esto, «Norte» de C21 y «Cala Cala» de
+  RE/MAX se repartirían las celdas que comparten y las perdería contra cualquier tercera.
+- **Lo ya dibujado no se pisa.** `atlas corredores-borrador` ahora **conserva** los corredores que ya
+  están en el archivo, byte a byte, y solo agrega los de `corredores.DEFINICIONES` que faltan (con
+  `--rehacer` los vuelve a derivar; `--departamento` limita a uno). Las celdas que tocan un corredor ya
+  dibujado (la celda achicada un 10 %: su centro, sus vértices y sus lados) quedan fuera del borrador
+  nuevo, y si el borrador lo rodea, conserva ese hueco. Con un corredor dibujado a mano puede quedar a lo
+  sumo una astilla de unos 40 m en el borde; con uno de hexágonos, ninguna.
+
+Cada corredor nuevo lleva `departamento`, una propiedad nueva `ciudad` (la ciudad o el área urbana) y la
+fecha 2026-12-05. Los tres de antes no llevan `ciudad` (no se tocaron): en el código vale nulo.
+
+### 26.5 Varias ciudades en el código
+
+- **Asignación.** Con coordenada útil manda el polígono, diga lo que diga el departamento del aviso; la
+  etiqueta solo vale dentro del departamento del corredor («Norte» de Cochabamba nunca cae en la Zona
+  Norte de Santa Cruz).
+- **`atlas.json`** (contrato versión 1, solo claves nuevas): cada corredor lleva `departamento` y
+  `ciudad`, para que el sitio filtre. `atlas exportar-web --departamento <d>` (se repite) exporta solo los
+  corredores de esos departamentos, con sus proyectos, unidades, oferta y cambios. Las unidades con más
+  de 10 dormitorios van con `d` nulo (ver §26.6).
+- **Ejemplo sintético.** Prefijos de id y siglas de nombre sin repetir entre corredores
+  (`web.siglas_ejemplo`; los de antes no cambian), y la cobertura del ejemplo cuenta solo las unidades del
+  departamento de su ámbito.
+- **Lo que sigue siendo solo de Santa Cruz.** La **normativa** y el **piloto de lote** (§22: dos fajas de
+  Santa Cruz de la Sierra, cada una atada a un corredor de esa ciudad) y la **cobertura** (§23: su ámbito
+  es el municipio de Santa Cruz de la Sierra, por departamento y zonas). Ningún corredor de La Paz o de
+  Cochabamba tiene normativa. El **tipo de cambio** es el oficial del BCB, el mismo en todo el país.
+- **Fichas.** `atlas fichas` pide la ficha de los avisos de C21 dentro de un corredor: desde ahora también
+  en los cuatro nuevos, con el mismo tope diario, así que la cola tarda más en ponerse al día.
+
+### 26.6 Calidad de las etiquetas de zona
+
+- **C21 no trae ciudad.** La zona viene en `colonia` o, si falta, en `municipio` (que no es el
+  municipio). En La Paz mezcla una zona amplia («Sur») con barrios («Achumani», «Calacoto»…) y a veces
+  pone la ciudad como zona («La Paz», unos 40 avisos de todo tipo repartidos por toda la ciudad).
+- **Las dos fuentes no se corresponden una a una.** En Cochabamba C21 dice «Norte» u «Oeste» donde
+  RE/MAX nombra barrios (Sarco, Cala Cala, Queru Queru…); en Santa Cruz RE/MAX parte la Zona Norte de C21
+  en una docena de zonas con nombres de avenidas y anillos. El borde entre Sarco y la Zona Norte de
+  Cochabamba lo decide la mayoría de cada celda, no una etiqueta.
+- **«Oeste» de RE/MAX en Santa Cruz** cruza el río: alrededor de un cuarto de sus avisos cae en el
+  polígono del Urubó.
+- **Departamento equivocado.** Unos pocos avisos de C21 dicen «Beni» con coordenada en la Zona Norte de
+  Santa Cruz (el polígono manda: cuentan ahí). El mismo departamento se escribe «Potosí» o «Potosi» según
+  el portal.
+- **Edificios como departamentos.** RE/MAX llama «Hotel/Edificio de apartamentos» y «Edificio de
+  apartamentos entero» a edificios enteros, y la normalización (§24.5) los deja como `departamento`
+  porque contienen «apartamento»: unos 30 avisos activos, con hasta cientos de «dormitorios». Dos ya
+  estaban en Equipetrol y en Zona Norte y hacían fallar `atlas exportar-web` con los datos reales (el
+  contrato admite hasta 10 dormitorios). Aquí solo se corta en la exportación (`d` nulo); corregir el tipo es de
+  la normalización y pide renormalizar.
+
+### 26.7 Qué falta revisar a mano
+
+- Los cuatro polígonos, sobre el mapa. La Zona Sur de La Paz es grande (unos 34 km²) y despareja
+  (Calacoto y San Miguel piden más por m² que Achumani o Irpavi): partirla cuando el volumen alcance.
+  El borde sur de la Zona Oeste de Santa Cruz y el borde entre Sarco y la Zona Norte de Cochabamba.
+- Sumar a los corredores de antes las etiquetas de RE/MAX que caen en ellos (Sirari en Equipetrol; las
+  zonas de RE/MAX dentro de Zona Norte) y su `ciudad`, cuando se redibuje Zona Norte.
+- Los nombres: «Zona Oeste» en Santa Cruz es como la llama C21; puede que convenga un nombre de barrio.
+- El tipo de los edificios enteros de RE/MAX (§26.6).
