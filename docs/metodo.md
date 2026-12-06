@@ -534,8 +534,14 @@ cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-d
   sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
 
 `--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
-(inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
-enlaces. Está en `outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
+(inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`.
+Las unidades se reparten entre `c21` y `remax` (RE/MAX pesa más entre las que no tienen proyecto, porque
+sin título no lo nombra; §25) y unas pocas de C21 están también en RE/MAX: cuentan una vez y van en
+`calidad.duplicados_entre_portales` y en `cobertura.atlas.duplicados_descontados`. Cada unidad lleva un
+enlace con la forma de la ficha de su portal pero en un dominio reservado que no resuelve
+(`https://c21.ejemplo.invalid/propiedad/00042_departamento-de-ejemplo`,
+`https://remax.ejemplo.invalid/propiedad/departamento-de-ejemplo-0-17`): no apunta a ningún aviso. Está en
+`outputs/web/atlas-ejemplo.json` para que el sitio trabaje mientras no se publique.
 
 ## 21. Publicación (apagada)
 

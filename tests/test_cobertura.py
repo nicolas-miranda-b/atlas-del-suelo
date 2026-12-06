@@ -311,7 +311,8 @@ def test_el_ejemplo_lleva_cobertura_rotulada() -> None:
     cifras = cobertura.cargar(RAIZ / "config" / "cobertura.yaml")
     datos = web.ejemplo(lista, cobertura=cifras)
     assert datos["cobertura"]["aviso"].startswith("EJEMPLO SINTÉTICO")
-    assert datos["cobertura"]["atlas"]["portales"] == ["ejemplo"]
+    assert datos["cobertura"]["atlas"]["portales"] == ["c21", "remax"]
+    assert datos["cobertura"]["atlas"]["duplicados_descontados"] == datos["calidad"]["duplicados_entre_portales"] > 0
     assert datos["cobertura"]["comparaciones"]
 
 
