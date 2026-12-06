@@ -43,6 +43,11 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
   lista blanca (`CAMPOS_ENTIDAD`, `AMENIDADES` en `src/atlas/fichas.py`): la ficha trae nombre, teléfonos,
   correos y foto del asesor y de la oficina, y nada de eso pasa. Tope diario y ≥ 3 s entre pedidos; no
   se piden `/ft/`, `/ds/`, `/pdf/` ni `/fichaTecnica` (`docs/metodo.md` §19).
+- Fichas de RE/MAX (`atlas fichas --portal remax`, `src/atlas/fichas_remax.py`): además el **título**, que
+  su listado no trae; también solo en `fichas/` del crudo. Lista blanca de `props.listing` (`title`,
+  descripciones, estado, `project_id`, `AMENIDADES`); `CAMPOS_CONOCIDOS` es lo visto, y un campo nuevo se
+  descarta y se cuenta. Tope de 100 por día, ≥ 4 s, un 429 detiene. Un slug que no existe redirige a
+  **otro aviso**: se acepta la ficha solo si `listing.id` es el pedido (`docs/metodo.md` §24.8).
 - `atlas.json` (`atlas exportar-web`, `src/atlas/web.py`) es público: contrato versión 1 en el modelo
   `AtlasWeb`, que solo puede **agregar** claves. Si cambia, regenerar el esquema con
   `atlas exportar-web --esquema docs/atlas-web.schema.json` y el ejemplo con

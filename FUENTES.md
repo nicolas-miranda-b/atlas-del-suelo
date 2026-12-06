@@ -12,7 +12,7 @@ retire. El detalle técnico de cada fuente, con la fecha en que se comprobó, es
 | Fuente | Estado | Se publica lo derivado | Comprobado |
 |---|---|---|---|
 | Century 21 Bolivia (c21.com.bo) | Activa | A confirmar con C21 antes de publicar | 2026-12-03 (listado) y 2026-12-04 (fichas) |
-| RE/MAX Bolivia (remax.bo) | Activa (listado) | A confirmar con RE/MAX antes de publicar | 2026-12-05 (listado y una ficha) |
+| RE/MAX Bolivia (remax.bo) | Activa (listado y fichas) | A confirmar con RE/MAX antes de publicar | 2026-12-05 (listado) y 2026-12-06 (fichas) |
 | InfoCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | UltraCasas | Bloqueada: no se lee | No | 2026-12-03 |
 | Banco Central de Bolivia (tipo de cambio) | Activa, de referencia | Sí (la serie oficial) | 2026-12-03 |
@@ -59,13 +59,18 @@ no se rotan IPs ni se usan navegadores.
 | Se lee | Qué se guarda | Qué no se guarda nunca |
 |---|---|---|
 | **Listado** (una vez por día, todo el país, venta, alquiler y anticrético; unas 290 páginas) | Por lista blanca: precio pedido y moneda, la marca de precio oculto, operación, tipo, m² construidos y de terreno, dormitorios, baños, estado del aviso («Activa», «Vendida», «Alquilado», «Reserva»...), departamento, ciudad y zona, coordenada y calles (solo en privado), fecha de alta, oficina que publica (franquicia: id y nombre, el nombre solo en privado), el enlace a la ficha (el `slug`, que termina con el código MLS del aviso) y el tipo de cambio que muestra el portal (solo para auditar: nunca se usa para convertir) | Nombre, teléfono, correo, WhatsApp, matrícula, foto, id o código interno del asesor como datos aparte; el **código MLS** como campo aparte; fotos y videos (solo cuántos hay); cualquier campo nuevo que el portal agregue (se descarta y se cuenta) |
-| **Ficha** | No se lee todavía (ver `docs/metodo.md` §24) | — |
+| **Ficha** (`/propiedad/{slug}`, la misma página que ve una persona; solo avisos de departamento o casa en condominio en venta, nuevos o cambiados, dentro de un corredor estudiado; hasta 100 por día, 4 s entre pedidos) | Por lista blanca: el **título** del aviso (el listado no lo trae: de él sale el nombre del edificio) y la descripción, sin teléfonos, correos ni enlaces (los dos solo en privado), el estado del aviso, el id de proyecto del portal y las amenidades marcadas del edificio o la unidad | Todo lo del asesor que la ficha trae (nombre, teléfono, correo, WhatsApp, matrícula, foto, código interno), las fotos y videos, el tipo y las fechas del contrato con el asesor; cualquier campo nuevo (se descarta y solo se cuenta su nombre) |
 
 El enlace a la ficha de RE/MAX (`https://remax.bo/propiedad/{slug}`) termina con el código MLS del
 aviso, que empieza con el código interno del asesor en el portal: va dentro del enlace público, como lo
 muestra el propio sitio, y nunca como dato aparte ni unido a un nombre. Se guardó por decisión explícita
 (5-dic-2026) para que cada unidad enlace al aviso original, igual que en C21. Una unidad publicada en los
 dos portales se cuenta una vez (`docs/metodo.md` §25).
+
+De la ficha de RE/MAX solo llegan a lo público hechos derivados, con su fuente: el nombre del proyecto
+que el título anuncia (y su clave normalizada), la etapa, la entrega anunciada y los pisos del edificio
+cuando el título o la descripción los dicen. El título y la descripción enteros, nunca. Un mismo edificio
+anunciado en C21 y en RE/MAX con el mismo nombre queda en un solo proyecto (`docs/metodo.md` §24.8).
 
 ### InfoCasas
 

@@ -22,9 +22,11 @@ coordenada sea sospechosa) y ``avisos_separar`` los saca. Etapa, entrega, pisos 
 registro reemplazan lo leído en los avisos, con su fuente y fecha.
 
 **Dos portales.** Las oficinas de RE/MAX llevan prefijo (``remax-…``), así que la unión por oficina es
-siempre dentro de un portal. RE/MAX no trae título en el listado: sus avisos quedan sin nombre y solo
-entran a un proyecto por el registro curado. Un aviso marcado como duplicado de otro portal no se agrupa
-(``duplicado_entre_portales``): la unidad ya cuenta por el aviso del otro portal.
+siempre dentro de un portal. La unión por nombre no mira el portal: un aviso de C21 y uno de RE/MAX con
+el mismo nombre normalizado a ≤ 150 m quedan en el mismo proyecto. El listado de RE/MAX no trae título:
+su nombre sale del título de la ficha (:mod:`atlas.fichas_remax`), y sin ficha queda sin nombre. Un
+aviso marcado como duplicado de otro portal no se agrupa (``duplicado_entre_portales``): la unidad ya
+cuenta por el otro aviso.
 
 **Límite.** Dos unidades iguales del mismo edificio publicadas en dos avisos no se distinguen de una
 unidad publicada dos veces: se cuentan como **unidades anunciadas**, no como inventario.
@@ -414,7 +416,9 @@ def ficha(grupo: Grupo, miembros: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     """Ficha de un proyecto a partir de las filas de ``avisos_actuales`` de sus miembros."""
     registro = grupo.registro
     nombres = [m["nombre_extraido"] for m in miembros]
-    nombre = registro.nombre if registro else (_moda(nombres)[0] or grupo.nombre_norm)
+    # Un título en mayúsculas («EDIFICIO X», frecuente en RE/MAX) solo da el nombre si no hay otra forma.
+    legibles = [n for n in nombres if n and not n.isupper()]
+    nombre = registro.nombre if registro else (_moda(legibles)[0] or _moda(nombres)[0] or grupo.nombre_norm)
     corredor, _ = _moda([m["corredor"] for m in miembros])
 
     etapa: str | None

@@ -6,7 +6,8 @@ Lee ``avistamientos/``, ``versiones/``, ``corridas/`` y ``tipo_cambio/`` de la c
 * ``avisos_actuales``: una fila por aviso con su última versión, estado de ciclo
   (``activo | ausente | retirado``), precio en USD con el tipo de cambio del BCB del último día en
   que se vio, USD/m², dormitorios corregidos (monoambiente = ``mono``), lo leído del título y de la
-  descripción de la ficha, banderas de calidad, corredor y proyecto;
+  descripción de la ficha (en RE/MAX, el título también sale de la ficha), banderas de calidad,
+  corredor y proyecto;
 * ``episodios``: tramos de presencia de cada aviso (se corta tras 3 corridas completas sin verlo);
 * ``historial_precios``: cada cambio de precio o de moneda, en la moneda del aviso; un salto de precio
   en la misma moneda mayor que ×5 (o menor que ×0,2) es ``salto_absurdo``, no una rebaja ni un alza;
@@ -64,6 +65,8 @@ OFICINAS_CENTROIDE = 3
 
 TIPOS_CONSTRUIDOS = frozenset({"departamento", "casa", "local", "oficina", "edificio", "galpon"})
 TIPOS_SUELO = frozenset({"terreno", "rural"})
+#: Portales con fichas en ``fichas/`` de la carpeta privada. La de RE/MAX trae, además, el título.
+PORTALES_CON_FICHA = ("c21", "remax")
 
 FUENTE = "Century 21 Bolivia (c21.com.bo) y RE/MAX Bolivia (remax.bo), listados públicos"
 AVISO = "Precio pedido, no de cierre."
@@ -652,8 +655,10 @@ def derivar(
         if f["evento"] == "salto_absurdo"
     }
 
-    # Fichas (capa privada): la más reciente de cada aviso de C21.
-    ultimas_fichas = {("c21", i): f for i, f in fichas.ultimas_fichas(privado).items()}
+    # Fichas (capa privada): la más reciente de cada aviso, de cada portal que las tenga.
+    ultimas_fichas = {
+        (portal, i): f for portal in PORTALES_CON_FICHA for i, f in fichas.ultimas_fichas(privado, portal).items()
+    }
 
     # Ciclo, superficie, USD/m², reglas sobre el título y la descripción.
     reglas: dict[tuple[str, str], encabezados.LecturaReglas] = {}
@@ -680,8 +685,11 @@ def derivar(
         base = fila["m2_base"]
         fila["usd_m2"] = round(fila["precio_usd"] / base, 2) if fila["precio_usd"] is not None and base else None
         clave = (fila["portal"], fila["id_aviso"])
-        reglas[clave] = encabezados.leer(fila["encabezado"], lugares)
         ficha = ultimas_fichas.get(clave)
+        # El listado de RE/MAX no trae título: el de su ficha hace de encabezado (privado, como el de C21).
+        if fila["encabezado"] is None and ficha is not None and ficha.titulo:
+            fila["encabezado"] = ficha.titulo
+        reglas[clave] = encabezados.leer(fila["encabezado"], lugares)
         fila["ficha_fecha"] = ficha.fecha if ficha else None
         fila["_descripcion"] = ficha.descripcion if ficha else None
         lectura_ficha = encabezados.leer_descripcion(fila["_descripcion"], lugares)

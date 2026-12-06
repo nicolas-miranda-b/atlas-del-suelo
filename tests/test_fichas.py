@@ -154,6 +154,7 @@ def test_se_guarda_solo_la_lista_blanca_y_la_descripcion_sin_contactos(
         "id_aviso",
         "fecha",
         "estado_portal",
+        "titulo",
         "descripcion",
         "anio_construccion",
         "piso",
@@ -170,6 +171,7 @@ def test_se_guarda_solo_la_lista_blanca_y_la_descripcion_sin_contactos(
         "ENTREGA JUNIO 2028. Edificio de 20 pisos.",
     ]
     assert (ficha["anio_construccion"], ficha["piso"], ficha["ascensores"]) == (2024, 7, 2)
+    assert ficha["titulo"] is None  # C21 trae el título en el listado
     assert ficha["amenidades"] == ["alberca", "terraza"]
 
 

@@ -445,12 +445,13 @@ ocultan, como en `oferta_corredor_mes`.
 
 Publicar (la variable `PUBLICAR_WEB` no existe todavía y el repo de datos es privado), la página del
 sitio con la ficha imprimible y una lista de exclusión para los retiros (hoy se hacen a mano, ver
-`FUENTES.md`). Las fichas de RE/MAX (§24.6). Lote y normativa: un piloto con dos fajas (§22).
+`FUENTES.md`). Lote y normativa: un piloto con dos fajas (§22).
 
 ## 19. Fichas (`fichas.py`, `atlas fichas`)
 
 El listado no trae descripción. Para leer etapa, entrega y nombre en los avisos cuyo título no los dice
-se pide la **ficha** de cada aviso, con un tope por día.
+se pide la **ficha** de cada aviso, con un tope por día. Esta sección es la de C21; las fichas de RE/MAX
+usan la misma mecánica (`atlas fichas --portal remax`, §24.8).
 
 **Lo comprobado el 2026-12-04** con 5 pedidos (2 al `robots.txt` y 3 a fichas), espaciados 2,5 s y sin
 desafío de Cloudflare:
@@ -932,11 +933,11 @@ las derivadas quedan con `bandera_no_disponible`, fuera de `apto_agregados`, de 
 unidades de `atlas.json`. No es una venta confirmada: es lo que dice el portal. La salida de un aviso
 sigue sin contarse como venta.
 
-**Proyectos.** El listado de RE/MAX no trae título, así que sus avisos quedan sin nombre (`sin_nombre`)
-y solo entran a un proyecto por el registro curado (§14). Las banderas de coordenada (compartida por
+**Proyectos.** El listado de RE/MAX no trae título: el nombre sale del título de su ficha (§24.8). Sin
+ficha, el aviso queda sin nombre (`sin_nombre`) y solo entra a un proyecto por el registro curado (§14). Las banderas de coordenada (compartida por
 oficinas, varias zonas) se miran dentro de cada portal: cada uno ubica y nombra las zonas a su modo.
 
-### 24.6 La ficha (mirada una vez, no se lee)
+### 24.6 La ficha (mirada el 5-dic)
 
 Se miró una sola ficha el 5-dic (`/propiedad/{slug}`, HTML de ~80 KB, componente `Listings/Show`;
 `seoData.robots` = «index, follow»). Trae: título del aviso, `description_website` y
@@ -944,8 +945,8 @@ Se miró una sola ficha el 5-dic (`/propiedad/{slug}`, HTML de ~80 KB, component
 p. ej. «Edificio Nuevo»), `project_id` (nulo en la vista), `contract_type` («Exclusiva»),
 `first_upload_date`, `contract_end_date`, las fotos y **muchos datos del asesor** (nombre, teléfonos,
 correo, foto, matrícula). Hay también `/propiedad/json/{key}` (~4 KB de JSON, por el UUID `key`, sin el
-código del asesor en la ruta), sin la descripción pero con los datos del asesor. Leer fichas de RE/MAX
-(el título serviría para los proyectos) queda para después: haría falta su propia lista blanca.
+código del asesor en la ruta), sin la descripción pero con los datos del asesor. Desde el 6-dic se leen
+las fichas, por el título, con su propia lista blanca (§24.8).
 
 ### 24.7 Orden y filas repetidas (5-dic-2026)
 
@@ -977,6 +978,72 @@ asesor nunca se guarda. La diferencia, repetidas menos copresentados, es la deri
 conteos van en `corridas.operaciones` (columnas agregadas, nulas en las corridas anteriores y en C21) y
 en el resumen del log («Repetidas (copresentadas)»). Solo se registran conteos.
 
+### 24.8 Fichas de RE/MAX (`fichas_remax.py`, `atlas fichas --portal remax`)
+
+El listado de RE/MAX no trae título, y sin título sus avisos no nombraban proyectos (§24.5). La ficha sí
+lo trae: desde el 6-dic se lee con la misma mecánica que las de C21 (§19), con lo propio del portal en
+`fichas_remax.REMAX` (cómo se arma la dirección y cómo se lee).
+
+**Lo comprobado el 6-dic-2026**, con 6 pedidos espaciados 5 s con el cliente del repo (el `robots.txt`,
+tres fichas de avisos en corredor y dos slugs alterados), sin desafío:
+
+| Hecho | Cómo se vio |
+|---|---|
+| La ficha `/propiedad/{slug}` responde 200 en HTML (nginx, 65 a 85 KB), con el estado en `data-page`: componente `Listings/Show`, el aviso en `props.listing` con el mismo `id` del listado y los mismos 46 campos que el 5-dic | Tres fichas (Equipetrol, Zona Norte, Urubó) |
+| El slug guardado en el crudo abre la ficha | Los tres, con el slug del listado del 5-dic |
+| El sitio busca el aviso por el código MLS del final del slug: otras palabras delante y el mismo código dan el mismo aviso | Un slug alterado |
+| Un slug que no existe **no da 404**: redirige (302) a la página anterior de la sesión, o sea a **otro aviso** | Un slug inventado volvió con la ficha pedida justo antes |
+| El crudo guarda `key` (5.655 de 5.655 filas del 5-dic), pero `/propiedad/json/{key}` no trae título ni descripción: se pide por slug | Comparado con la respuesta del 5-dic (§24.6) |
+| Los títulos dicen el nombre de formas que la regla no siempre lee: de los tres, la regla leyó uno («… en Condominio X»); los otros ponen el nombre sin palabra de edificio y van al modelo | Los tres títulos |
+
+**Qué se guarda.** De `props.listing`, solo: `id` (para comprobar que es el aviso pedido), `title` →
+`titulo` (una línea, sin teléfonos, correos ni enlaces, hasta 300 caracteres), `description_website` y
+`marketing_description` → `descripcion` (las dos, la segunda solo si es otra, saneadas como en C21),
+el nombre de `status_listing` como clave (`venta_aceptada_vendida`), `project_id` → `id_desarrollo` y las
+amenidades de `fichas_remax.AMENIDADES` (las del edificio o la unidad: piscina, ascensor, gimnasio,
+parqueo…; no las de «ubicación», orientación ni servicios básicos). «A estrenar» y «Edificio Nuevo» se
+guardan como marcas, pero no fijan la etapa: el asesor las marca con criterios muy distintos. Nada de
+`agents`, `props.agent` ni `props.presentation_agent` (nombre, teléfono, correo, WhatsApp, matrícula,
+foto), ni `MLSID`, fotos, videos, tipo o fechas del contrato. `CAMPOS_CONOCIDOS` es lo visto: un campo
+de `props.listing` que no está ahí se descarta igual, y su **nombre** (nunca su valor) se cuenta en el
+resumen («Campos nuevos en la ficha»). Va a la capa privada:
+`fichas/portal=remax/fecha=AAAA-MM-DD/fichas.jsonl.zst`, con la misma forma que las de C21 (que llevan
+`titulo` nulo).
+
+**Qué fichas se piden.** Las mismas reglas de §19, con los avisos de RE/MAX: venta de departamento o casa
+en condominio, activos en el último día capturado, dentro de un corredor (misma regla de coordenada útil,
+mirada dentro del portal) y nuevos o con cambio de contenido. **Tope diario de 100**
+(`fichas_remax.TOPE_DIARIO`): el 5-dic había **512** pendientes en corredor (Equipetrol 279, Zona Norte
+211, Urubó 22), así que el relleno tarda **unos 6 días**; después alcanza de sobra para lo nuevo y lo
+cambiado de cada día. Al menos 4 s entre pedidos, como el listado: 100 fichas son unos 8 minutos.
+
+**Bloqueos y respuestas raras.** Un 429 no se reintenta y detiene la corrida (`bloqueada`), igual que un
+403, un desafío o un `robots.txt` que prohíbe. Un 404, o una redirección que termina en otra página u
+otro aviso, es «ya no está» (no se guarda nada a su nombre). Otro aviso **sin** redirección es
+`FormaCambiada` (`error`). Lo leído se guarda siempre: al cortarse la corrida y cada 25 fichas
+(`fichas.GUARDAR_CADA`), porque el paso del workflow tiene un tope de 20 minutos (`timeout`) y un proceso
+cortado de afuera no llega a guardar al final. El paso va después de las fichas de C21 y, si falla, avisa
+y no detiene nada; lo pendiente sigue la corrida siguiente.
+
+**Cómo se usa** (`derivar`). Si el listado no trae título, el de la ficha hace de `encabezado` (privado,
+como el de C21) y pasa por las mismas reglas (§13): nombre, etapa, entrega y pisos con `_por = regla`; la
+descripción, con `_por = ficha`; lo que no resuelven, al modelo con el mismo tope. A lo público llegan
+solo esos hechos con su fuente (`nombre_norm` del proyecto y su `nombre`, `etapa`, `entrega_*`, `pisos`
+y sus `_fuente`); el título y la descripción enteros, nunca (una prueba lo comprueba en la base
+pública). Las amenidades quedan en la capa privada, como las de C21: todavía no se publican.
+
+**Un proyecto, dos portales.** La unión por nombre (§14) no mira el portal: un aviso de C21 y uno de
+RE/MAX con el mismo nombre normalizado a ≤ 150 m quedan en el mismo proyecto; más lejos no se unen y,
+a menos de 2 km, se marcan `nombre_repetido_lejos`. La unión por oficina sigue siendo dentro de cada
+portal. Como muchos títulos de RE/MAX vienen en mayúsculas, el nombre que se muestra del proyecto es el
+más frecuente **entre los que no están en mayúsculas**, si hay alguno. En un duplicado entre portales
+(§25) cuenta el aviso que nombra el proyecto si solo uno lo hace.
+
+**Límites.** El título y el slug no están en la huella de RE/MAX (§24.4): un cambio de título sin otro
+cambio no abre una versión, y la ficha no se vuelve a pedir hasta que cambie otra cosa del aviso.
+`project_id` vino nulo en todo lo visto. Lo no probado: una corrida real de 100 fichas seguidas (la
+primera corre en Actions); la mecánica está probada con un RE/MAX sintético.
+
 ## 25. La misma unidad en dos portales (`duplicados.py`)
 
 Un departamento puede estar publicado en C21 y en RE/MAX a la vez (dos agencias, o el propietario con
@@ -989,9 +1056,10 @@ de cambio del BCB) a **±3 %**; y períodos de publicación (primera a última v
 vecinos se buscan por celda H3 de resolución 9 y su anillo. Cada aviso se empareja a lo sumo con uno: se
 toman primero los pares más cercanos y de precio más parecido.
 
-**Cuál se conserva.** El de C21 (`duplicados.PRIORIDAD`): trae título y ficha, así que nombra
-proyectos y etapas; un RE/MAX sin título no aporta eso. El otro queda con `duplicado_de` =
-`c21:<id_aviso>`, y los dos con `posible_duplicado`. **Ninguna fila se borra**: el de RE/MAX sigue en
+**Cuál se conserva.** El que nombra el proyecto, si solo uno de los dos lo hace (un RE/MAX con el título
+de su ficha, §24.8, frente a un C21 cuyo título no dice el nombre); si no, el de C21
+(`duplicados.PRIORIDAD`). El otro queda con `duplicado_de` = `<portal>:<id_aviso>` del que cuenta, y los
+dos con `posible_duplicado`. **Ninguna fila se borra**: el que no cuenta sigue en
 `avisos_actuales` (con su historial y episodios), pero no cuenta en `oferta_corredor_mes`, no se agrupa
 en un proyecto (`motivo_sin_asignar` = `duplicado_entre_portales`) y no va a las unidades de
 `atlas.json` (`calidad.duplicados_entre_portales` dice cuántos quedaron fuera). Cualquier otro

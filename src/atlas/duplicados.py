@@ -11,9 +11,10 @@ Dos avisos de **portales distintos** son la misma unidad si se cumplen todas:
 * estuvieron publicados a la vez (sus períodos entre primera y última vez se tocan).
 
 Cada aviso se empareja a lo sumo con uno del otro portal: primero los pares más cercanos y de precio
-más parecido. De cada par cuenta uno solo en los agregados: el del portal que va primero en
-:data:`PRIORIDAD` (C21, que trae título y ficha). El otro queda con ``duplicado_de`` = ``portal:id`` del
-que cuenta. **Ninguna fila se borra**: las dos siguen en ``avisos_actuales`` con ``posible_duplicado``.
+más parecido. De cada par cuenta uno solo en los agregados: el que tiene nombre de proyecto si solo
+uno lo tiene (así la unidad entra al proyecto por el aviso que lo nombra), y si no, el del portal que va
+primero en :data:`PRIORIDAD` (C21). El otro queda con ``duplicado_de`` = ``portal:id`` del que cuenta.
+**Ninguna fila se borra**: las dos siguen en ``avisos_actuales`` con ``posible_duplicado``.
 
 Es conservador a propósito: agentes de dos portales ubican el mismo edificio con decenas de metros de
 diferencia (§14), así que muchos duplicados reales no se marcan y la oferta puede contar de más. Una
@@ -77,6 +78,11 @@ def _orden(portal: str) -> tuple[int, str]:
     return (PRIORIDAD.index(portal) if portal in PRIORIDAD else len(PRIORIDAD), portal)
 
 
+def _cual_cuenta(fila: Mapping[str, Any]) -> tuple[bool, tuple[int, str], str]:
+    """Orden para elegir cuál cuenta: primero el que tiene nombre de proyecto, después por portal e id."""
+    return (not fila.get("nombre_extraido"), _orden(fila["portal"]), str(fila["id_aviso"]))
+
+
 def marcar(filas: Sequence[dict[str, Any]]) -> int:
     """Pone ``posible_duplicado`` y ``duplicado_de`` en cada fila. Devuelve cuántas quedan fuera de los agregados."""
     for fila in filas:
@@ -112,7 +118,7 @@ def marcar(filas: Sequence[dict[str, Any]]) -> int:
         if clave_a in usados or clave_b in usados:
             continue
         usados |= {clave_a, clave_b}
-        cuenta, otro = sorted((a, b), key=lambda f: (_orden(f["portal"]), str(f["id_aviso"])))
+        cuenta, otro = sorted((a, b), key=_cual_cuenta)
         cuenta["posible_duplicado"] = otro["posible_duplicado"] = True
         otro["duplicado_de"] = clave(cuenta)
         fuera += 1

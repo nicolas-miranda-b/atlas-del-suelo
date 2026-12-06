@@ -55,6 +55,26 @@ def test_las_fichas_van_al_crudo_despues_de_normalizar() -> None:
     assert "--tope" in fichas["run"]
 
 
+def test_las_fichas_de_remax_van_despues_de_las_de_c21_y_no_detienen_nada() -> None:
+    pasos = _pasos("diario.yml")
+    nombres = [p.get("name") for p in pasos]
+    assert (
+        nombres.index("Fichas de C21")
+        < nombres.index("Fichas de RE/MAX")
+        < nombres.index("Empujar lo privado al repo del crudo")
+    )
+    paso = pasos[nombres.index("Fichas de RE/MAX")]
+    run = paso["run"]
+    # Avisa y sigue: el paso nunca falla, y tiene su propio tope de tiempo (lo leído se guarda cada 25).
+    assert run.lstrip().startswith("if ! timeout ")
+    assert "::warning::" in run
+    assert "atlas fichas --portal remax" in run
+    assert "--privado crudo-repo" in run
+    assert "--tope 100" in run
+    assert "if" not in paso
+    assert "continue-on-error" not in paso
+
+
 def test_remax_se_captura_y_se_empuja_sin_detener_a_c21() -> None:
     pasos = _pasos("diario.yml")
     nombres = [p.get("name") for p in pasos]

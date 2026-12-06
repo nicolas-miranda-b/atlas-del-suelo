@@ -57,7 +57,11 @@ fuentes:
       (solo listingsData). Un 409 (versión nueva de los recursos) se repite en HTML; un 429 detiene
       la corrida. El código MLS lleva el código interno del asesor y no se guarda aparte; el slug de
       la ficha termina con él y sí se guarda (decisión del 5-dic-2026), para publicar el enlace al
-      aviso como en C21 (https://remax.bo/propiedad/{slug}). Qué se lee y qué se publica: FUENTES.md;
+      aviso como en C21 (https://remax.bo/propiedad/{slug}). Fichas (2026-12-06): la misma página
+      /propiedad/{slug} en HTML (componente Listings/Show en data-page); se piden con tope diario de
+      100 y 4 s entre pedidos solo las de avisos nuevos o cambiados en un corredor, por el título que
+      el listado no trae; título y descripción quedan en privado. Un slug que no existe redirige a otro
+      aviso: la ficha se acepta solo si trae el id pedido. Qué se lee y qué se publica: FUENTES.md;
       método: docs/metodo.md §24.
 
   - id: infocasas
