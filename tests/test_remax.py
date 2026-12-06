@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -201,14 +201,17 @@ def test_corrida_completa_de_las_tres_operaciones(tmp_path: Path, hacer_cliente:
     assert corrida.estado is EstadoCorrida.OK
     assert corrida.completa
     venta, alquiler, anticretico = corrida.operaciones
-    assert (venta["total_declarado"], venta["avisos_vistos"], venta["paginas_leidas"]) == (95, 95, 5)
-    assert (alquiler["total_declarado"], alquiler["paginas_leidas"]) == (41, 3)
+    # Cada operación: la página 1, de la última a la 2 y la 1 otra vez (una sola página: se lee una vez).
+    assert (venta["total_declarado"], venta["avisos_vistos"], venta["paginas_leidas"]) == (95, 95, 6)
+    assert (alquiler["total_declarado"], alquiler["paginas_leidas"]) == (41, 4)
     assert (anticretico["total_declarado"], anticretico["paginas_leidas"]) == (7, 1)
-    # robots.txt + 9 páginas; solo la primera en HTML, las demás por Inertia con recarga parcial.
-    assert corrida.pedidos_http == 10
-    assert falso.inertia == [(False, False)] + [(True, True)] * 8
+    paginas = [int(p.rsplit("page=", 1)[1]) for p in falso.pedidos if "/search/venta" in p]
+    assert paginas == [1, 5, 4, 3, 2, 1]
+    # robots.txt + 11 páginas; solo la primera en HTML, las demás por Inertia con recarga parcial.
+    assert corrida.pedidos_http == 12
+    assert falso.inertia == [(False, False)] + [(True, True)] * 10
     # Todas las páginas (también las que arma el lector al paginar) piden el orden por fecha de alta.
-    assert falso.ordenes == ["4"] * 9
+    assert falso.ordenes == ["4"] * 11
     assert [(op["filas_repetidas"], op["copresentados"]) for op in corrida.operaciones] == [(0, 0)] * 3
     assert "| 0 (0) |" in resumen_markdown(corrida)
 
@@ -225,7 +228,7 @@ def test_version_nueva_a_mitad_de_camino_se_recarga_en_html(tmp_path: Path, hace
     falso = RemaxFalso(_mercado(), cambiar_version_en=3)
     corrida = _correr(tmp_path, falso, hacer_cliente)
     assert corrida.estado is EstadoCorrida.OK
-    assert corrida.pedidos_http == 11  # el 409 y su repetición en HTML
+    assert corrida.pedidos_http == 13  # el 409 y su repetición en HTML
     assert falso.inertia[2:4] == [(True, True), (False, False)]
     assert all(es for es, _ in falso.inertia[4:])
 
@@ -236,7 +239,7 @@ def test_corrida_incompleta_si_faltan_avisos_declarados(tmp_path: Path, hacer_cl
     venta = corrida.operaciones[0]
     assert (venta["total_declarado"], venta["avisos_vistos"], venta["completa"]) == (107, 95, False)
     # La página que el total declara de más vino vacía: se pidió y no rompió nada.
-    assert venta["paginas_leidas"] == venta["paginas_esperadas"] == 6
+    assert venta["paginas_leidas"] == venta["paginas_esperadas"] == 7
 
 
 def test_desafio_detiene_y_queda_bloqueada(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
@@ -245,7 +248,7 @@ def test_desafio_detiene_y_queda_bloqueada(tmp_path: Path, hacer_cliente: HacerC
     assert corrida.estado is EstadoCorrida.BLOQUEADA
     assert "desafío" in corrida.detalle
     assert falso.pedidos_de_listado == 3
-    assert corrida.avisos_vistos == 40
+    assert corrida.avisos_vistos == 35  # la página 1 y la 5 (la última), antes del desafío
     assert corrida.particion_escrita
 
 
@@ -312,7 +315,8 @@ def test_el_listado_que_crece_durante_la_corrida_se_lee_hasta_el_final(
     falso.objeto_pagina = crece  # type: ignore[method-assign]
     corrida = _correr(tmp_path, falso, hacer_cliente)
     venta = corrida.operaciones[0]
-    assert (venta["paginas_esperadas"], venta["paginas_leidas"], venta["avisos_vistos"]) == (3, 3, 41)
+    # 1, 2 (ya dice que hay 3), 3 (la nueva, al final) y la 1 otra vez.
+    assert (venta["paginas_esperadas"], venta["paginas_leidas"], venta["avisos_vistos"]) == (4, 4, 41)
     assert corrida.completa
 
 
@@ -462,3 +466,55 @@ def test_las_corridas_viejas_sin_el_diagnostico_se_siguen_leyendo(tmp_path: Path
     assert [f["corrida_id"] for f in filas][:1] == ["vieja"]
     assert filas[0]["operaciones"][0]["filas_repetidas"] is None
     assert filas[1]["operaciones"][0]["filas_repetidas"] == 0
+
+
+# ---- Bajas y altas durante la corrida: por qué se lee de la última página a la primera -------- #
+
+#: Avisos de venta que se dan de baja, uno antes de cada pedido de listado a partir del segundo: uno en
+#: cada página (las posiciones 3, 25, 47, 66 y 88 en el orden por fecha de alta).
+BAJAS = (500_003, 500_025, 500_047, 500_066, 500_088)
+
+
+def _cambio_del_mercado(avisos: list[dict[str, Any]], n: int) -> None:
+    """Antes del pedido n (desde el 2): una baja de `BAJAS`; antes del 3, además, un alta (va al final)."""
+    if 2 <= n < 2 + len(BAJAS):
+        avisos[:] = [a for a in avisos if a["id"] != BAJAS[n - 2]]
+    if n == 3:
+        avisos.append(aviso(900, alta=date(2026, 12, 5)))
+
+
+def _leer_en_orden(falso: RemaxFalso, paginas: list[int]) -> set[int]:
+    """Lo que verían otros recorridos (las páginas en este orden) con el mismo mercado cambiante."""
+    vistos: set[int] = set()
+    for n, pagina in enumerate(paginas, start=1):
+        assert falso.cambio is not None
+        falso.cambio(falso.avisos, n)
+        vistos |= {a["id"] for a in falso.objeto_pagina("venta", pagina)["props"]["listingsData"]["data"]}
+    return vistos
+
+
+def test_leyendo_hacia_atras_las_bajas_no_hacen_perder_avisos(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    originales = lote(0, 100)
+    sobrevivientes = {a["id"] for a in originales} - set(BAJAS)
+
+    # La lectura directa pierde un aviso por cada baja en una página ya leída: el que pasa de la página
+    # siguiente (todavía sin leer) a la que se acaba de leer. Con las bajas acumuladas, uno por página.
+    adelante = _leer_en_orden(RemaxFalso([dict(a) for a in originales], cambio=_cambio_del_mercado), [1, 2, 3, 4, 5])
+    assert sobrevivientes - adelante == {500_020, 500_041, 500_062, 500_083}
+    # Hacia atrás sin volver a la página 1, solo se pierde el que la baja de la página 1 pasó de la 2 a la 1.
+    atras = _leer_en_orden(RemaxFalso([dict(a) for a in originales], cambio=_cambio_del_mercado), [1, 5, 4, 3, 2])
+    assert sobrevivientes - atras == {500_020}
+
+    # La del lector (1, última…2, las nuevas al final, 1 otra vez) los ve todos.
+    falso = RemaxFalso([dict(a) for a in originales], cambio=_cambio_del_mercado)
+    corrida = _correr(tmp_path, falso, hacer_cliente)
+    avisos = almacen.leer_avisos(almacen.ruta_avisos(tmp_path, "remax", corrida.fecha))
+    vistos = {a["id"] for a in avisos}
+    assert sobrevivientes <= vistos
+    venta = corrida.operaciones[0]
+    assert venta["completa"]
+    # Lo que se corrió hacia páginas sin leer se vio dos veces: repetidas inofensivas, sin copresentaciones.
+    assert venta["filas_repetidas"] > 0
+    assert venta["copresentados"] == 0
+    paginas = [int(p.rsplit("page=", 1)[1]) for p in falso.pedidos if "/search/venta" in p]
+    assert paginas == [1, 5, 4, 3, 2, 1]

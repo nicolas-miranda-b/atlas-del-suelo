@@ -184,6 +184,9 @@ class RemaxFalso:
     #: Páginas ``(operación, página)`` donde el orden se corrió: la página empieza repitiendo la última fila
     #: de la anterior y su última fila no la ve nadie (un aviso cambió de lugar entre dos pedidos).
     deriva: frozenset[tuple[str, int]] = frozenset()
+    #: Cambia el mercado antes de responder el pedido de listado número n (1 = el primero): bajas y altas
+    #: durante la corrida. Recibe la lista de avisos (para modificarla) y n.
+    cambio: Callable[[list[dict[str, Any]], int], None] | None = None
     #: El parámetro ``order[0]`` de cada pedido de listado (``None`` si no vino).
     ordenes: list[str | None] = field(default_factory=list)
     pedidos: list[str] = field(default_factory=list)
@@ -200,6 +203,8 @@ class RemaxFalso:
         if not ruta.startswith("/search/"):
             return httpx.Response(404, text="no existe")
         n = self.pedidos_de_listado
+        if self.cambio is not None:
+            self.cambio(self.avisos, n)
         es_inertia = pedido.headers.get("x-inertia") == "true"
         parcial = pedido.headers.get("x-inertia-partial-data", "")
         self.inertia.append((es_inertia, bool(parcial)))
