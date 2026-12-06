@@ -16,7 +16,19 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, remax, tipo_cambio
+from atlas import (
+    __version__,
+    almacen,
+    captura,
+    corredores,
+    fichas,
+    fichas_remax,
+    fuentes,
+    humo,
+    normalizar,
+    remax,
+    tipo_cambio,
+)
 from atlas import cobertura as cobertura_modulo
 from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
@@ -122,21 +134,29 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
     return 0
 
 
+#: Lo propio de las fichas de cada portal (dirección, lectura, tope y pausa mínima).
+PORTALES_FICHAS = {fichas.C21.id: fichas.C21, fichas_remax.REMAX.id: fichas_remax.REMAX}
+
+
 def _fichas(args: argparse.Namespace) -> int:
-    fuente = fuentes.cargar(args.fuentes).fuente("c21")
+    portal = PORTALES_FICHAS[args.portal]
+    fuente = fuentes.cargar(args.fuentes).fuente(portal.id)
     if not fuente.se_lee:
         print(f"{fuente.id}: estado {fuente.estado.value}; no se lee (ver config/fuentes.yaml)", file=sys.stderr)
         return 2
-    if args.pausa < fichas.PAUSA_MINIMA:
-        print(f"fichas: la pausa entre pedidos no puede ser menor que {fichas.PAUSA_MINIMA} s", file=sys.stderr)
+    pausa = portal.pausa_minima if args.pausa is None else args.pausa
+    if pausa < portal.pausa_minima:
+        print(f"fichas: la pausa entre pedidos no puede ser menor que {portal.pausa_minima:g} s", file=sys.stderr)
         return 2
     if args.privado.resolve().is_relative_to(args.datos.resolve()):
         print("fichas: la capa privada no puede ir dentro de --datos", file=sys.stderr)
         return 2
     lista = corredores.cargar(args.config / "corredores.geojson")
     hoy = almacen.fecha_bolivia(almacen.ahora_utc())
-    with ClienteEducado(min_intervalo=args.pausa) as cliente:
-        resumen = fichas.correr(args.datos, args.privado, cliente, lista, fecha=hoy, tope=args.tope)
+    # RE/MAX: un 429 no se reintenta (detiene la corrida), como en su listado.
+    reintentos = remax.REINTENTOS if portal.id == "remax" else PoliticaReintentos()
+    with ClienteEducado(min_intervalo=pausa, reintentos=reintentos) as cliente:
+        resumen = fichas.correr(args.datos, args.privado, cliente, lista, fecha=hoy, tope=args.tope, portal=portal)
     texto = fichas.resumen_markdown(resumen)
     print(texto)
     _al_resumen_del_job(texto)
@@ -380,7 +400,8 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
     p.set_defaults(funcion=_tipo_cambio)
 
-    p = sub.add_parser("fichas", help="descripción y hechos de la ficha de C21 de los avisos nuevos o cambiados")
+    p = sub.add_parser("fichas", help="título, descripción y hechos de la ficha de los avisos nuevos o cambiados")
+    p.add_argument("--portal", choices=sorted(PORTALES_FICHAS), default="c21")
     p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos (versiones y avistamientos)")
     p.add_argument(
         "--privado",
@@ -391,8 +412,10 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--config", type=Path, default=Path("config"), help="carpeta con corredores.geojson (solo fichas en corredores)"
     )
-    p.add_argument("--tope", type=int, default=fichas.TOPE_DIARIO, help="fichas por día (por omisión 150)")
-    p.add_argument("--pausa", type=float, default=fichas.PAUSA_MINIMA, help="segundos entre pedidos (mínimo 3)")
+    p.add_argument("--tope", type=int, default=None, help="fichas por día (por omisión 150 en C21 y 100 en RE/MAX)")
+    p.add_argument(
+        "--pausa", type=float, default=None, help="segundos entre pedidos (mínimo y por omisión 3 en C21 y 4 en RE/MAX)"
+    )
     p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION)
     p.set_defaults(funcion=_fichas)
 

@@ -17,8 +17,9 @@
 # crudo, que se empuja de nuevo. `atlas tipo-cambio` relee el BCB. Normalizar es idempotente: si un
 # día quedó sin normalizar (o sin su capa privada), la corrida siguiente lo recupera.
 #
-# `atlas fichas` pide la ficha de los avisos nuevos o cambiados dentro de un corredor (tope diario de
-# 150, 3 s entre pedidos) y guarda la descripción saneada en fichas/ del crudo, nunca en los datos.
+# `atlas fichas` pide la ficha de los avisos nuevos o cambiados dentro de un corredor y guarda lo saneado
+# en fichas/ del crudo, nunca en los datos: C21 (tope diario de 150, 3 s entre pedidos), la descripción;
+# RE/MAX (tope de 100, 4 s), además el título, que su listado no trae.
 #
 # Publicación (apagada): solo si la variable de repo PUBLICAR_WEB vale «true», se deriva la base y se
 # exporta atlas.json a web/ del repo de datos (privado por ahora). Nunca como artefacto ni Release:
@@ -169,13 +170,22 @@ jobs:
             echo "::warning::Las fichas de C21 no se leyeron enteras (ver el resumen); se sigue."
           fi
 
+      # RE/MAX: de la ficha sale el título (y de él, el nombre del proyecto). Un 429, un 403 o un desafío
+      # detienen el paso sin reintentar. Avisa y no detiene nada: lo leído se guarda (también cada 25
+      # fichas, por si el tope de 20 minutos lo corta) y lo pendiente sigue la corrida siguiente.
+      - name: Fichas de RE/MAX
+        run: |
+          if ! timeout 20m atlas fichas --portal remax --datos datos-repo --privado crudo-repo --tope 100; then
+            echo "::warning::Las fichas de RE/MAX no se leyeron enteras (ver el resumen); se sigue."
+          fi
+
       # Segundo commit al crudo, ya con lo privado normalizado y las fichas. Va antes que los datos: si
       # falla, los datos no se empujan y la corrida siguiente rehace el día (un día sin capa privada
       # cuenta como pendiente).
       - name: Empujar lo privado al repo del crudo
         run: |
           fecha="$(TZ=America/La_Paz date +%F)"
-          bash .github/scripts/empujar.sh crudo-repo "c21 ${fecha}: versiones privadas y fichas" \
+          bash .github/scripts/empujar.sh crudo-repo "c21 y remax ${fecha}: versiones privadas y fichas" \
             versiones_privadas fichas
 
       - name: Empujar al repo de datos

@@ -97,6 +97,18 @@ def test_cada_aviso_se_empareja_una_vez_con_el_mas_cercano() -> None:
     assert por_id["1"]["duplicado_de"] is None
 
 
+def test_cuenta_el_que_nombra_el_proyecto_y_si_no_c21() -> None:
+    # Solo el de RE/MAX tiene nombre (el título de su ficha): cuenta él.
+    filas = [_fila("c21", "1"), _fila("remax", "9", norte_m=5.0, nombre_extraido="Edificio Ficticio")]
+    assert duplicados.marcar(filas) == 1
+    assert (filas[0]["duplicado_de"], filas[1]["duplicado_de"]) == ("remax:9", None)
+    # Los dos con nombre (o ninguno): cuenta C21.
+    for nombre in ("Edificio Ficticio", None):
+        filas = [_fila("c21", "1", nombre_extraido=nombre), _fila("remax", "9", norte_m=5.0, nombre_extraido=nombre)]
+        duplicados.marcar(filas)
+        assert (filas[0]["duplicado_de"], filas[1]["duplicado_de"]) == (None, "c21:1")
+
+
 def test_un_solo_portal_no_marca_nada() -> None:
     filas = [_fila("c21", "1"), _fila("c21", "2", norte_m=1.0)]
     assert duplicados.marcar(filas) == 0
@@ -184,7 +196,8 @@ def test_el_duplicado_no_suma_unidades_al_proyecto(tmp_path: Path) -> None:
     salida = tmp_path / "datos.duckdb"
     _derivar(escenario, salida)
     proyectos = {p["nombre_norm"]: p for p in _consulta(salida, "select * from proyectos")}
-    # Los avisos 1 y 7 de C21. RE/MAX no trae título en el listado: sus avisos no nombran proyectos.
+    # Los avisos 1 y 7 de C21. RE/MAX no trae título en el listado y aquí no hay fichas: sus avisos no
+    # nombran proyectos (con ficha, ver tests/test_fichas_remax.py).
     assert proyectos["lunaria"]["unidades_anunciadas"] == 2
     unidades = _consulta(salida, "select portal, id_aviso from unidades_proyecto")
     assert ("remax", "501") not in {(u["portal"], u["id_aviso"]) for u in unidades}

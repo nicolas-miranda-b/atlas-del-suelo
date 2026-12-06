@@ -291,3 +291,105 @@ class RemaxFalso:
     @property
     def pedidos_de_listado(self) -> int:
         return sum("/search/" in p for p in self.pedidos)
+
+
+# ---- Fichas (/propiedad/{slug}) ------------------------------------------------------------ #
+
+#: Lo que la ficha trae de más (contrato) y nunca se guarda. Inventado.
+FECHA_CONTRATO = "2031-07-19"
+
+
+def slug_ficha(i: int) -> str:
+    """Slug inventado con la forma real: palabras y, al final, el código MLS (código del asesor - n)."""
+    return f"venta-departamento-ciudad-inventada-zona-inventada-{CODIGO_ASESOR}-{i}"
+
+
+def url_ficha(i: int) -> str:
+    return f"https://remax.bo/propiedad/{slug_ficha(i)}"
+
+
+def ficha_listing(
+    i: int,
+    *,
+    titulo: str | None = "Departamento en venta en Edificio Ficticio Uno",
+    descripcion: str | None = "Departamento inventado.",
+    marketing: str | None = None,
+    caracteristicas: tuple[str, ...] = ("Piscina", "Ascensor", "Hospital cercano", "Agua potable"),
+    estado: str = "Activa",
+) -> dict[str, Any]:
+    """``props.listing`` de una ficha, con todos los campos vistos el 5 y el 6-dic. Todo inventado."""
+    base = aviso(i)
+    asesor = _asesor()
+    return {
+        "id": base["id"],
+        "key": base["key"],
+        "MLSID": base["MLSID"],
+        "slug": slug_ficha(i),
+        "date_of_listing": base["date_of_listing"],
+        "contract_end_date": FECHA_CONTRATO,
+        "cancellation_date": None,
+        "reference": None,
+        "property_registration_number": None,
+        "title": titulo,
+        "description_website": descripcion,
+        "hidden_price": False,
+        "marketing_description": marketing,
+        "location_information": "La zona inventada tiene avenidas inventadas.",
+        "translations": {"ENB": {"title": None, "description_website": None}},
+        "financial_note": None,
+        "first_upload_date": base["date_of_listing"],
+        "is_published": 0,
+        "project_id": None,
+        "contract_type_id": 1,
+        "area_id": 2,
+        "status_listing_id": 2,
+        "price_type_id": 7,
+        "agent_id": 9001,
+        "is_draft": 0,
+        "is_external": 0,
+        "created_at": "2026-01-01T00:00:00.000000Z",
+        "updated_at": "2026-11-30T10:00:00.000000Z",
+        "transaction_type_id": 1,
+        "rent_timeframe_id": None,
+        "cancellation_reason_id": None,
+        "date_of_listing_backup": None,
+        "quality_score": 90,
+        "all_features": [{"id": 1, "name": "Caracteristica Principales", "feature_id": None}],
+        "prices": {**base["price"], "price_in_bolivianos": 1},
+        "listing_information": base["listing_information"],
+        "transaction_type": base["transaction_type"],
+        "status_listing": {"id": 2, "name": estado},
+        "area": base["area"],
+        "agents": [{**asesor, "pivot": {"listing_id": base["id"], "agent_id": 9001, "type": 1}}],
+        "location": base["location"],
+        "default_imagen": base["default_imagen"],
+        "contract_type": {"id": 1, "name": "Exclusiva"},
+        "features": [
+            {"id": k, "name": nombre, "feature_id": 1, "pivot": {"listing_id": base["id"], "feature_id": k}}
+            for k, nombre in enumerate(caracteristicas, start=1)
+        ],
+        "multimedias": base["multimedias"],
+    }
+
+
+def pagina_ficha(listing: dict[str, Any], version: str = VERSION) -> str:
+    """El HTML de una ficha: ``data-page`` con el componente ``Listings/Show`` y los datos del asesor."""
+    asesor = _asesor()
+    objeto = {
+        "component": "Listings/Show",
+        "props": {
+            "errors": {},
+            "auth": {"user": None},
+            "slug": listing.get("slug"),
+            "listing": listing,
+            "agent": asesor,
+            "presentation_agent": asesor,
+            "seoData": {"title": listing.get("title"), "og": {"image": PERSONALES["foto_inmueble"]}},
+        },
+        "url": f"/propiedad/{listing.get('slug')}",
+        "version": version,
+    }
+    return (
+        "<!DOCTYPE html><html><head><title>Inventado</title></head><body>"
+        f'<div id="app" data-page="{html.escape(json.dumps(objeto), quote=True)}"></div></body></html>'
+    )

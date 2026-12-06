@@ -1,4 +1,8 @@
-"""Fichas de C21: la descripción libre y algunos hechos que el listado no trae.
+"""Fichas de los avisos: la descripción libre y algunos hechos que el listado no trae.
+
+La mecánica (qué se pide, tope diario, pausa, bloqueos, capa privada) es común a los portales; cada
+portal pone cómo se arma la dirección de su ficha y cómo se lee (:class:`PortalFichas`). Aquí está C21;
+RE/MAX, que además aporta el **título** (su listado no lo trae), está en :mod:`atlas.fichas_remax`.
 
 Lo comprobado el 2026-12-04 con 3 pedidos a fichas (más el ``robots.txt``), espaciados 2,5 s y sin
 desafío (ver ``docs/metodo.md`` §19):
@@ -27,7 +31,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -48,6 +52,11 @@ PAUSA_MINIMA = 3.0
 #: Errores seguidos (sin contar los 404) que detienen la corrida.
 ERRORES_SEGUIDOS = 3
 LARGO_MAXIMO = 4000
+#: Largo máximo de un título guardado (los de los portales rondan los 30 a 90 caracteres).
+LARGO_TITULO = 300
+#: Cada cuántas fichas guardadas se escribe el archivo del día: si el paso se corta (``timeout``), lo
+#: leído hasta ahí queda guardado.
+GUARDAR_CADA = 25
 #: Igual que ``derivar.OFICINAS_CENTROIDE`` (aquí sin DuckDB: la captura diaria no lo instala).
 OFICINAS_CENTROIDE = 3
 
@@ -125,6 +134,14 @@ def descripcion_saneada(texto: Any) -> str | None:
     return limpio[:LARGO_MAXIMO] or None
 
 
+def titulo_saneado(texto: Any) -> str | None:
+    """Título en una línea, sin teléfonos, correos ni enlaces, hasta :data:`LARGO_TITULO` caracteres."""
+    if not isinstance(texto, str):
+        return None
+    limpio = sin_contactos(_ENLACE.sub(" ", texto))
+    return limpio[:LARGO_TITULO].strip() or None
+
+
 def _entero(valor: Any, minimo: int, maximo: int) -> int | None:
     if isinstance(valor, bool):
         return None
@@ -150,6 +167,8 @@ class Ficha:
     id_aviso: str
     fecha: date
     estado_portal: str | None = None
+    #: Título del aviso, solo si el listado no lo trae (RE/MAX). Va solo a la capa privada.
+    titulo: str | None = None
     descripcion: str | None = None
     anio_construccion: int | None = None
     piso: int | None = None
@@ -164,6 +183,7 @@ class Ficha:
             "id_aviso": self.id_aviso,
             "fecha": self.fecha.isoformat(),
             "estado_portal": self.estado_portal,
+            "titulo": self.titulo,
             "descripcion": self.descripcion,
             "anio_construccion": self.anio_construccion,
             "piso": self.piso,
@@ -180,6 +200,7 @@ class Ficha:
             id_aviso=str(datos["id_aviso"]),
             fecha=date.fromisoformat(datos["fecha"]),
             estado_portal=datos.get("estado_portal"),
+            titulo=datos.get("titulo"),
             descripcion=datos.get("descripcion"),
             anio_construccion=datos.get("anio_construccion"),
             piso=datos.get("piso"),
@@ -366,7 +387,8 @@ def pendientes(
         )
         if corredor is None:
             continue
-        titulo = encabezados.leer(privada.get("encabezado"))
+        # El título del listado (C21) o, si el listado no lo trae (RE/MAX), el de la última ficha.
+        titulo = encabezados.leer(privada.get("encabezado") or (ficha.titulo if ficha else None))
         salida.append(
             Pendiente(
                 id_aviso=id_aviso,
@@ -392,8 +414,10 @@ class ResumenFichas:
     por_corredor: Counter[str] = field(default_factory=Counter)
     tope: int = 0
     ya_hoy: int = 0
+    portal: str = "C21"
     pedidas: int = 0
     guardadas: int = 0
+    con_titulo: int = 0
     con_descripcion: int = 0
     no_encontradas: int = 0
     errores: int = 0
@@ -401,6 +425,35 @@ class ResumenFichas:
     estado: str = "ok"
     motivo: str | None = None
     restantes: int = 0
+    #: Campos de la ficha que no están entre los conocidos (solo el nombre del campo, nunca su valor).
+    campos_nuevos: Counter[str] = field(default_factory=Counter)
+
+
+#: Lee una respuesta: la ficha saneada, o ``None`` si el aviso ya no está. Anota en el contador los campos
+#: nuevos que la ficha trajo (se descartan igual: solo se cuentan).
+type Interpretar = Callable[[httpx.Response, str, date, Counter[str]], Ficha | None]
+
+
+@dataclass(frozen=True)
+class PortalFichas:
+    """Lo propio de cada portal: cómo se arma la dirección de la ficha y cómo se lee."""
+
+    id: str
+    nombre: str
+    tope: int
+    pausa_minima: float
+    url_ficha: Callable[[str], str]
+    interpretar: Interpretar
+
+
+C21 = PortalFichas(
+    id=PORTAL,
+    nombre="C21",
+    tope=TOPE_DIARIO,
+    pausa_minima=PAUSA_MINIMA,
+    url_ficha=url_ficha,
+    interpretar=lambda respuesta, id_aviso, fecha, _nuevos: interpretar(respuesta, id_aviso, fecha),
+)
 
 
 def correr(
@@ -410,17 +463,20 @@ def correr(
     lista_corredores: Sequence[corredores.Corredor],
     *,
     fecha: date,
-    tope: int = TOPE_DIARIO,
+    tope: int | None = None,
+    portal: PortalFichas = C21,
 ) -> ResumenFichas:
-    """Pide las fichas pendientes hasta el tope del día y las guarda en ``privado``.
+    """Pide las fichas pendientes de un portal hasta el tope del día y las guarda en ``privado``.
 
-    Lo leído se guarda aunque la corrida se corte (bloqueo, cambio de forma o errores seguidos).
+    Lo leído se guarda aunque la corrida se corte (bloqueo, cambio de forma o errores seguidos), y cada
+    :data:`GUARDAR_CADA` fichas por si el proceso se corta de afuera.
     """
-    resumen = ResumenFichas(fecha=fecha, tope=tope)
-    ruta = ruta_fichas(privado, fecha)
+    tope = portal.tope if tope is None else tope
+    resumen = ResumenFichas(fecha=fecha, tope=tope, portal=portal.nombre)
+    ruta = ruta_fichas(privado, fecha, portal.id)
     del_dia = {f.id_aviso: f for f in leer_dia(ruta)}
     resumen.ya_hoy = len(del_dia)
-    lista = [p for p in pendientes(datos, privado, lista_corredores) if p.id_aviso not in del_dia]
+    lista = [p for p in pendientes(datos, privado, lista_corredores, portal.id) if p.id_aviso not in del_dia]
     resumen.pendientes = len(lista)
     resumen.por_corredor = Counter(p.corredor for p in lista)
     cupo = max(0, tope - resumen.ya_hoy)
@@ -428,11 +484,11 @@ def correr(
     seguidos = 0
     try:
         for pendiente in lista[:cupo]:
-            url = url_ficha(pendiente.url)
+            url = portal.url_ficha(pendiente.url)
             robots.exigir(url)
             resumen.pedidas += 1
             try:
-                ficha = interpretar(cliente.get(url), pendiente.id_aviso, fecha)
+                ficha = portal.interpretar(cliente.get(url), pendiente.id_aviso, fecha, resumen.campos_nuevos)
             except FormaCambiada:
                 raise
             except Bloqueada:
@@ -449,7 +505,10 @@ def correr(
                 continue
             del_dia[ficha.id_aviso] = ficha
             resumen.guardadas += 1
+            resumen.con_titulo += ficha.titulo is not None
             resumen.con_descripcion += ficha.descripcion is not None
+            if resumen.guardadas % GUARDAR_CADA == 0:
+                escribir_dia(ruta, del_dia.values())
     except Bloqueada as exc:
         resumen.estado, resumen.motivo = "bloqueada", exc.motivo
     except ErrorFuente as exc:
@@ -465,16 +524,21 @@ def correr(
 def resumen_markdown(resumen: ResumenFichas) -> str:
     """Resumen para la consola o un job: solo conteos, nunca textos."""
     por_corredor = ", ".join(f"{k}: {v}" for k, v in sorted(resumen.por_corredor.items())) or "ninguna"
+    titulos = f"{resumen.con_titulo} con título, " if resumen.con_titulo else ""
     lineas = [
-        f"### Fichas de C21 ({resumen.fecha.isoformat()})",
+        f"### Fichas de {resumen.portal} ({resumen.fecha.isoformat()})",
         "",
         f"- Pendientes (nuevas o con cambio, en un corredor): {resumen.pendientes} ({por_corredor})",
         f"- Tope del día: {resumen.tope}; ya leídas hoy antes de esta corrida: {resumen.ya_hoy}",
-        f"- Pedidas: {resumen.pedidas}; guardadas: {resumen.guardadas} ({resumen.con_descripcion} con descripción); "
+        f"- Pedidas: {resumen.pedidas}; guardadas: {resumen.guardadas} "
+        f"({titulos}{resumen.con_descripcion} con descripción); "
         f"ya no están: {resumen.no_encontradas}; errores: {resumen.errores}; pedidos HTTP: {resumen.pedidos_http}",
         f"- Quedan para otro día: {resumen.restantes}",
         f"- Estado: {resumen.estado}" + (f" ({resumen.motivo})" if resumen.motivo else ""),
     ]
+    if resumen.campos_nuevos:
+        nuevos = ", ".join(f"{k} ({v})" for k, v in sorted(resumen.campos_nuevos.items()))
+        lineas.append(f"- Campos nuevos en la ficha (descartados): {nuevos}")
     return "\n".join(lineas) + "\n"
 
 
