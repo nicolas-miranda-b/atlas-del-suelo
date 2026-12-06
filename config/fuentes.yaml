@@ -50,7 +50,8 @@ fuentes:
       leer. Antes de publicar se le escribe a RE/MAX Bolivia.
     notas: >-
       Laravel con Inertia.js, sin Cloudflare visible (nginx), sin desafío con 13 pedidos espaciados
-      (2026-12-05). Se lee /search/{venta|alquiler|anticretico}?page=N (20 avisos por página, sin
+      (2026-12-05). Se lee /search/{venta|alquiler|anticretico}?order[0]=4&page=N, por fecha de alta
+      ascendente como la opción «Más antiguas» del buscador (20 filas por página, sin
       tope de páginas en esas rutas; unas 290 páginas por día): la primera página en HTML (el estado
       viene en data-page) y las demás con las cabeceras de Inertia y la recarga parcial documentada
       (solo listingsData). Un 409 (versión nueva de los recursos) se repite en HTML; un 429 detiene

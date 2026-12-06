@@ -48,9 +48,13 @@ def _sin_personales(texto: str) -> None:
 def test_pagina_normal_en_html() -> None:
     pagina = remax.interpretar(_pedir(RemaxFalso(lote(0, 45)), remax.url_listado("venta", 1)), 1)
     assert (pagina.total, pagina.ultima, len(pagina.avisos), pagina.version) == (45, 3, 20, VERSION)
-    # Ordenada por puntaje descendente, como el portal.
-    puntajes = [a["quality_score"] for a in pagina.avisos]
-    assert puntajes == sorted(puntajes, reverse=True)
+    # Pedida por fecha de alta ascendente («Más antiguas» en el buscador).
+    altas = [a["date_of_listing"] for a in pagina.avisos]
+    assert altas == sorted(altas)
+
+
+def test_la_url_pide_el_orden_por_fecha_de_alta() -> None:
+    assert remax.url_listado("alquiler", 7) == "https://remax.bo/search/alquiler?order%5B0%5D=4&page=7"
 
 
 def test_pagina_por_inertia_con_recarga_parcial() -> None:
@@ -203,6 +207,10 @@ def test_corrida_completa_de_las_tres_operaciones(tmp_path: Path, hacer_cliente:
     # robots.txt + 9 páginas; solo la primera en HTML, las demás por Inertia con recarga parcial.
     assert corrida.pedidos_http == 10
     assert falso.inertia == [(False, False)] + [(True, True)] * 8
+    # Todas las páginas (también las que arma el lector al paginar) piden el orden por fecha de alta.
+    assert falso.ordenes == ["4"] * 9
+    assert [(op["filas_repetidas"], op["copresentados"]) for op in corrida.operaciones] == [(0, 0)] * 3
+    assert "| 0 (0) |" in resumen_markdown(corrida)
 
     avisos = almacen.leer_avisos(almacen.ruta_avisos(tmp_path, "remax", corrida.fecha))
     assert len(avisos) == 143
@@ -296,10 +304,10 @@ def test_el_listado_que_crece_durante_la_corrida_se_lee_hasta_el_final(
     falso = RemaxFalso(avisos)
     original = falso.objeto_pagina
 
-    def crece(operacion: str, pagina: int) -> dict[str, Any]:
+    def crece(operacion: str, pagina: int, orden: str | None = "4") -> dict[str, Any]:
         if operacion == "venta" and pagina >= 2 and len(falso.avisos) == 40:
-            falso.avisos.append(aviso(999))  # entra un aviso con el puntaje más bajo
-        return original(operacion, pagina)
+            falso.avisos.append(aviso(999))  # entra un aviso nuevo: va al final (la fecha de alta más reciente)
+        return original(operacion, pagina, orden)
 
     falso.objeto_pagina = crece  # type: ignore[method-assign]
     corrida = _correr(tmp_path, falso, hacer_cliente)
@@ -363,7 +371,7 @@ def test_humo_remax_pasa_con_dos_pedidos() -> None:
     falso = RemaxFalso(_mercado())
     filas, paso = _humo(falso)
     assert paso
-    assert falso.pedidos == ["https://remax.bo/robots.txt", "https://remax.bo/search/venta?page=1"]
+    assert falso.pedidos == ["https://remax.bo/robots.txt", "https://remax.bo/search/venta?order%5B0%5D=4&page=1"]
     texto = humo.markdown(filas, paso, "remax")
     assert "RE/MAX" in texto
     assert "total declarado = 95" in texto
@@ -374,3 +382,83 @@ def test_humo_remax_con_desafio_no_pasa() -> None:
     filas, paso = _humo(RemaxFalso(_mercado(), desafio_desde=1))
     assert not paso
     assert filas[-1].desafio
+
+
+# ---- Filas repetidas: copresentaciones y deriva del orden ------------------------------------ #
+
+
+def test_un_aviso_copresentado_cuenta_para_el_total_y_no_se_duplica(
+    tmp_path: Path, hacer_cliente: HacerCliente
+) -> None:
+    # El sitio cuenta filas: tres avisos con dos presentaciones suman 98 filas de venta para 95 avisos.
+    falso = RemaxFalso(_mercado(), copresentados=frozenset({500_003, 500_019, 500_060}))
+    corrida = _correr(tmp_path, falso, hacer_cliente)
+    venta = corrida.operaciones[0]
+    assert (venta["total_declarado"], venta["avisos_vistos"]) == (98, 95)
+    assert (venta["filas_repetidas"], venta["copresentados"], venta["completa"]) == (3, 3, True)
+    assert corrida.estado is EstadoCorrida.OK
+    assert "| 3 (3) |" in resumen_markdown(corrida)
+    # Lo único que distingue una copresentación (el asesor) nunca llega al crudo.
+    avisos = almacen.leer_avisos(almacen.ruta_avisos(tmp_path, "remax", corrida.fecha))
+    assert len(avisos) == 143
+    assert "9002" not in json.dumps(avisos)
+
+
+def test_la_deriva_del_orden_se_cuenta_y_deja_la_corrida_parcial(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    # En las páginas 2 y 4 el orden se corrió: se repite una fila de la página anterior y otra no se ve.
+    falso = RemaxFalso(_mercado(), deriva=frozenset({("venta", 2), ("venta", 4)}))
+    corrida = _correr(tmp_path, falso, hacer_cliente)
+    venta = corrida.operaciones[0]
+    assert (venta["total_declarado"], venta["avisos_vistos"]) == (95, 93)
+    assert (venta["filas_repetidas"], venta["copresentados"]) == (2, 0)
+    # Dentro de la tolerancia (3): la corrida queda completa, pero el diagnóstico lo muestra.
+    assert venta["completa"]
+    assert "| 2 (0) |" in resumen_markdown(corrida)
+    fila = almacen.leer_corridas(tmp_path, corrida.fecha)[0]
+    assert [(o["operacion"], o["filas_repetidas"], o["copresentados"]) for o in fila["operaciones"]] == [
+        ("venta", 2, 0),
+        ("alquiler", 0, 0),
+        ("anticretico", 0, 0),
+    ]
+
+
+def test_deriva_grande_deja_la_corrida_parcial(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    # 200 avisos de venta (tolerancia 3) y el orden corrido en cuatro páginas.
+    deriva = frozenset(("venta", p) for p in (2, 4, 6, 8))
+    corrida = _correr(tmp_path, RemaxFalso(lote(0, 200), deriva=deriva), hacer_cliente)
+    venta = corrida.operaciones[0]
+    assert (venta["avisos_vistos"], venta["filas_repetidas"], venta["completa"]) == (196, 4, False)
+    assert corrida.estado is EstadoCorrida.PARCIAL
+
+
+def test_las_corridas_viejas_sin_el_diagnostico_se_siguen_leyendo(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    """Las columnas nuevas de `operaciones` son aditivas: un archivo de corridas de antes se lee y se amplía."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    operaciones = almacen.ESQUEMA_CORRIDAS.field("operaciones").type.value_type
+    vieja = pa.struct([c for c in operaciones if c.name not in ("filas_repetidas", "copresentados")])
+    esquema = pa.schema(
+        [pa.field("operaciones", pa.list_(vieja)) if f.name == "operaciones" else f for f in almacen.ESQUEMA_CORRIDAS]
+    )
+    fila = dict.fromkeys(esquema.names) | {
+        "corrida_id": "vieja",
+        "portal": "c21",
+        "fecha": AHORA.date(),
+        "inicio": AHORA,
+        "fin": AHORA,
+        "estado": "ok",
+        "completa": True,
+        "particion_escrita": False,
+        "campos_descartados": [],
+        "operaciones": [{"operacion": "venta", "total_declarado": 1, "avisos_vistos": 1}],
+    }
+    ruta = almacen.ruta_corridas(tmp_path, AHORA.date())
+    ruta.parent.mkdir(parents=True)
+    pq.write_table(pa.Table.from_pylist([fila], schema=esquema), ruta)
+
+    corrida = _correr(tmp_path, RemaxFalso(_mercado()), hacer_cliente)
+    filas = almacen.leer_corridas(tmp_path, corrida.fecha)
+    assert [f["corrida_id"] for f in filas][:1] == ["vieja"]
+    assert filas[0]["operaciones"][0]["filas_repetidas"] is None
+    assert filas[1]["operaciones"][0]["filas_repetidas"] == 0

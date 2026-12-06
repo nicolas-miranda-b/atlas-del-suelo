@@ -822,13 +822,13 @@ inventadas y el aviso empieza con «EJEMPLO SINTÉTICO»; las cifras oficiales s
 |---|---|
 | Sitio | `https://remax.bo`, Laravel con Inertia.js, nginx; sin Cloudflare ni desafío visibles |
 | `robots.txt` | `User-agent: *` / `Allow: /`, con sitemap; no se encontraron términos de uso |
-| Listado | `/search/venta`, `/search/alquiler`, `/search/anticretico`, `?page=N` |
+| Listado | `/search/venta`, `/search/alquiler`, `/search/anticretico`, `?order[0]=4&page=N` (§24.7) |
 | Estado de la página | En el HTML, atributo `data-page` del `<div id="app">` (JSON escapado): `component` = `Busqueda/Index`, `props`, `url`, `version` |
 | Avisos | `props.listingsData`: paginador de Laravel (`current_page`, `last_page`, `per_page` = 20, `total`, `data`) |
 | Totales | venta 4.701 (236 páginas), alquiler 922 (47), anticrético 99 (5); suman los 5.722 de `/search` (anticrético declaraba 100 horas después) |
 | Tope | Ninguno en estas rutas: la página 236 de venta trae el aviso 4.701. `/search/venta/departamento` declara 1.100 |
 | Fuera de rango | 200 con `data` vacío (no un 404) |
-| Orden | Por `quality_score` descendente: un puntaje que cambia mueve el aviso de página |
+| Orden | Sin parámetro, por `quality_score` descendente (se mueve). Con `order[0]=4`, por fecha de alta ascendente (§24.7) |
 | Peso | Página 1 en HTML: unos 690 KB; una página por Inertia (recarga parcial): unos 500 KB; 1 a 2 s del servidor |
 | Moneda | Los ~190 avisos vistos (de las tres operaciones) traían `currency_id` = 2 y `amount` = `price_in_dollars`: USD |
 
@@ -862,11 +862,11 @@ corrida. Reintentos solo ante 500, 502, 503 y 504; un **429 no se reintenta**: d
 (`bloqueada`), igual que un 403 o un desafío. La captura de RE/MAX va después de la de C21 en
 `diario.yml`, con su propio empuje y un tope de 40 minutos dentro del paso (§7).
 
-**Completa.** La misma regla de C21 (§5): todas las páginas previstas leídas y los ids únicos a lo
-sumo a la tolerancia del total declarado (10 avisos en venta, 3 en alquiler y anticrético). El orden
-por `quality_score` es el riesgo: si muchos puntajes cambian durante los 20 minutos, un aviso puede
-pasar de una página no leída a una ya leída y no verse. Eso deja la corrida `parcial`, no la arregla en
-silencio; si pasa seguido, la salida es leer cada operación en dos pasadas (no implementado).
+**Completa.** La regla de C21 (§5) con una diferencia: el total de RE/MAX cuenta **filas** y un aviso
+copresentado ocupa dos (§24.7). Una operación está completa si se leyeron todas las páginas previstas y
+los ids únicos **más las copresentaciones** quedan a lo sumo a la tolerancia del total declarado (10 en
+venta, 3 en alquiler y anticrético). Una fila que repite la misma presentación de un aviso ya visto es
+deriva del orden y no suma: si son muchas, la corrida queda `parcial`, no se arregla en silencio.
 
 ### 24.3 Saneado (`remax.LISTA_BLANCA`)
 
@@ -946,6 +946,36 @@ p. ej. «Edificio Nuevo»), `project_id` (nulo en la vista), `contract_type` («
 correo, foto, matrícula). Hay también `/propiedad/json/{key}` (~4 KB de JSON, por el UUID `key`, sin el
 código del asesor en la ruta), sin la descripción pero con los datos del asesor. Leer fichas de RE/MAX
 (el título serviría para los proyectos) queda para después: haría falta su propia lista blanca.
+
+### 24.7 Orden y filas repetidas (5-dic-2026)
+
+**Lo que pasó.** La primera corrida real (5-dic, 19 minutos) quedó `parcial`: en venta, 4.640 ids
+únicos de 4.711 declarados con las 236 páginas leídas. Es decir, unas 71 filas repetían un aviso ya visto.
+
+**Por qué.** Con 6 pedidos de prueba espaciados (5-dic), aparecieron dos causas:
+
+- **Filas por presentación.** El listado tiene una fila por cada presentación del aviso: uno que
+  presentan dos asesores sale dos veces seguidas. Las dos filas son iguales salvo en el tipo de
+  presentación y en el asesor. El total y `last_page` cuentan esas filas: la página siguiente a la
+  última vino vacía, así que no queda nada sin leer. En la página 235 de venta (por fecha de alta)
+  había 3 avisos en dos filas cada uno.
+- **El orden por defecto se mueve.** Sin parámetro, el listado va por `quality_score`, un puntaje que el
+  portal recalcula. Un aviso puede cambiar de página entre dos pedidos y verse dos veces o ninguna.
+
+**Orden elegido: `order[0]=4`**, la opción «Más antiguas» del buscador del sitio: fecha de alta
+ascendente, el mismo criterio que C21, con lo nuevo al final. La página 235 de venta tenía 15 avisos con
+la misma fecha de alta. Pedida dos veces con un minuto entre medio, vino idéntica (mismos ids, mismo
+orden): los empates salieron estables. `order[1]=1` (precio ascendente, que el buscador deja combinar
+con la fecha) no sirve de desempate: la misma página vino ordenada por precio (2,8 a 4,9 millones de
+USD, con fechas de 2025 y 2026 mezcladas), o sea que el precio pasa a mandar, y un precio que cambia
+movería el aviso. No se usa.
+
+**Diagnóstico en cada corrida.** El lector cuenta, por operación, las `filas_repetidas` (filas de un
+aviso ya visto) y, entre ellas, los `copresentados` (filas con otra presentación del mismo aviso). Para
+distinguirlas usa una huella, solo en memoria, del tipo de presentación y del asesor que la presenta; el
+asesor nunca se guarda. La diferencia, repetidas menos copresentados, es la deriva del orden. Los dos
+conteos van en `corridas.operaciones` (columnas agregadas, nulas en las corridas anteriores y en C21) y
+en el resumen del log («Repetidas (copresentadas)»). Solo se registran conteos.
 
 ## 25. La misma unidad en dos portales (`duplicados.py`)
 

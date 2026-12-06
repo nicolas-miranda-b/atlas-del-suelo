@@ -70,6 +70,9 @@ ESQUEMA_CORRIDAS = pa.schema(
                         ("inalcanzables", pa.int64()),
                         ("truncada", pa.bool_()),
                         ("completa", pa.bool_()),
+                        # Agregadas con el orden de RE/MAX (nulas en las corridas anteriores y en C21).
+                        ("filas_repetidas", pa.int64()),
+                        ("copresentados", pa.int64()),
                     ]
                 )
             ),
