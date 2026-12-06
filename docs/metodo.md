@@ -182,6 +182,13 @@ primero que se procesa. Volver a correr sobre los mismos días reescribe los mis
 nada. En cada día se escriben primero las versiones privadas y públicas, y al final los
 avistamientos, que marcan el día como hecho.
 
+**Relleno en el workflow.** Como solo el workflow empuja a los repos del crudo y de datos, el relleno se
+pide a mano con la entrada `desde` de `diario.yml`, que llega al paso Normalizar como `--desde`:
+`gh workflow run diario.yml -f modo=repesca -f desde=AAAA-MM-DD`. Sirve para corregir avisos ya
+guardados tras un arreglo de normalización (un `tipo` o una `operacion` mal leídos) o tras cambiar la
+receta de las huellas. Con `modo=repesca` no se recaptura lo que hoy ya está completo; la fecha se
+valida en el shell (AAAA-MM-DD de un día que existe) antes de capturar nada.
+
 **Corridas: copia, no referencia.** `corridas/` se copia byte a byte del crudo (todos los días cuyo
 archivo cambió, también los días sin partición de avisos, como un `bloqueada`). Así las derivadas y
 el repo de datos no dependen del repo del crudo, y una repesca que agrega una fila vuelve a copiar
