@@ -8,6 +8,8 @@ Lo comprobado el 2026-12-05 (ver ``docs/metodo.md`` §24):
   es un paginador de Laravel (``current_page``, ``last_page``, ``per_page`` = 20, ``total``, ``data``);
   sin tope de páginas en esas rutas (la 236 de venta trajo el aviso 4.701 de 4.701). Una página fuera de
   rango responde 200 con ``data`` vacío;
+* las páginas se leen en este orden: la 1, de la última a la 2, las nuevas del final y la 1 otra vez
+  (ver ``LectorRemax._operacion``): así una baja durante la corrida no hace perder avisos;
 * después de la primera página, cada página se pide como lo hace el navegador al paginar: con las
   cabeceras del protocolo de Inertia (``X-Inertia``, ``X-Inertia-Version``) y la recarga parcial
   documentada (``X-Inertia-Partial-Component``, ``X-Inertia-Partial-Data: listingsData``). La respuesta es
@@ -340,21 +342,34 @@ class LectorRemax:
         return self.resultados
 
     def _operacion(self, res: ResultadoOperacion) -> None:
+        """Página 1, después de la última a la 2, las que crecieron al final y la 1 otra vez.
+
+        El orden es por fecha de alta ascendente. Una baja corre un lugar hacia arriba todo lo que viene
+        después: leyendo de atrás hacia adelante, lo que se corre cae en una página que todavía no se leyó
+        (a lo sumo se ve dos veces) y nunca en una ya leída. La excepción es la página 1, que se lee
+        primero para saber el total: una baja allí pasa el primer aviso de la 2 a la 1, así que la 1 se
+        vuelve a leer al final. Los avisos nuevos entran al final y no corren nada hacia atrás; si
+        ``last_page`` crece, las páginas nuevas se leen después de la 2. Ver ``docs/metodo.md`` §24.7.
+        """
         res.paginas_esperadas = 1
         primera = self._pedir(res, 1)
         res.total_declarado = primera.total
-        objetivo = primera.ultima
-        res.paginas_esperadas = objetivo
-        self._avisar(f"{res.operacion}: {primera.total} avisos, {objetivo} páginas")
-        pagina = 1
-        while pagina < objetivo:
+        ultima = primera.ultima
+        res.paginas_esperadas = ultima + (1 if ultima > 1 else 0)
+        self._avisar(f"{res.operacion}: {primera.total} filas, {ultima} páginas (de la última a la primera)")
+        hasta = ultima
+        for pagina in range(ultima, 1, -1):
+            hasta = max(hasta, self._pedir(res, pagina).ultima)
+        # Si entraron avisos durante la corrida, hay páginas nuevas al final.
+        pagina = ultima
+        while pagina < hasta:
             pagina += 1
-            leida = self._pedir(res, pagina)
-            # Si entraron avisos durante la corrida, la última página puede correrse una más.
-            objetivo = max(objetivo, leida.ultima)
-            res.paginas_esperadas = objetivo
+            res.paginas_esperadas += 1
+            hasta = max(hasta, self._pedir(res, pagina).ultima)
+        if ultima > 1:
+            self._pedir(res, 1, relectura=True)
 
-    def _pedir(self, res: ResultadoOperacion, pagina: int) -> Pagina:
+    def _pedir(self, res: ResultadoOperacion, pagina: int, *, relectura: bool = False) -> Pagina:
         if self._max_paginas is not None and res.paginas_leidas >= self._max_paginas:
             raise _TopePaginas
         url = url_listado(res.operacion, pagina)
@@ -372,17 +387,23 @@ class LectorRemax:
             self._version = leida.version
         res.paginas_leidas += 1
         for aviso in leida.avisos:
-            limpio = self._saneador.sanear(aviso)
-            limpio["_operacion"] = res.operacion
-            limpio["_fotos"] = contar_fotos(aviso)
             clave = str(aviso["id"])
             vistas = self._presentaciones.setdefault(clave, set())
-            if clave in res.avisos:
-                res.filas_repetidas = (res.filas_repetidas or 0) + 1
+            if clave not in res.avisos:
+                # Se sanea una vez por aviso: los campos descartados se cuentan por aviso, no por fila.
+                limpio = self._saneador.sanear(aviso)
+                limpio["_operacion"] = res.operacion
+                limpio["_fotos"] = contar_fotos(aviso)
+                res.avisos[clave] = limpio
+            else:
                 if presentacion(aviso) not in vistas:
                     res.copresentados += 1
+                    res.filas_repetidas = (res.filas_repetidas or 0) + 1
+                elif not relectura:
+                    # La misma presentación otra vez: el orden se corrió (inofensivo leyendo hacia atrás).
+                    # La relectura de la página 1 repite casi todo a propósito y no cuenta.
+                    res.filas_repetidas = (res.filas_repetidas or 0) + 1
             vistas.add(presentacion(aviso))
-            res.avisos.setdefault(clave, limpio)
         return leida
 
     def _avisar(self, texto: str) -> None:

@@ -977,6 +977,31 @@ asesor nunca se guarda. La diferencia, repetidas menos copresentados, es la deri
 conteos van en `corridas.operaciones` (columnas agregadas, nulas en las corridas anteriores y en C21) y
 en el resumen del log («Repetidas (copresentadas)»). Solo se registran conteos.
 
+**De la última página a la primera (6-dic).** La segunda corrida real, ya con `order[0]=4`, no tuvo
+deriva del orden: en venta, las 71 repetidas fueron las 71 copresentadas. Aun así quedó `parcial`, con
+4.620 avisos únicos y 71 copresentados frente a 4.707 filas declaradas, 16 de menos con una tolerancia
+de 10. La causa son las bajas durante los 19 minutos. Con orden ascendente y lectura hacia adelante,
+una baja en una página ya leída corre un lugar hacia arriba todo lo que viene después, y el primer
+aviso de la página siguiente cae en la que ya se leyó: se pierde. Por eso el lector ahora pide:
+
+1. la página 1, para saber el total y `last_page`;
+2. de `last_page` a la 2. Una baja en una página aún no leída corre avisos hacia páginas sin leer, donde
+   a lo sumo se ven dos veces, y nunca hacia una ya leída. Una baja en una página ya leída no mueve lo
+   que falta;
+3. las páginas nuevas del final, si `last_page` creció. Las altas entran al final y no corren nada
+   hacia atrás;
+4. **la página 1 otra vez**. Es la única leída antes que las demás: una baja en ella pasa el primer
+   aviso de la 2 a la 1, y la relectura lo recupera. Cuesta un pedido más por operación (tres por
+   día). Sus filas ya vistas no cuentan como repetidas.
+
+Con este recorrido, las repetidas por deriva son el síntoma inofensivo: avisos vistos dos veces. Una
+prueba sin red usa un mercado que cambia entre pedidos: cinco bajas, una por página, y un alta. La
+lectura directa pierde cuatro avisos que siguen publicados; leer hacia atrás sin volver a la página 1
+pierde uno; el recorrido del lector no pierde ninguno. Un alta con fecha de alta vieja, o una
+copresentación nueva en una página ya leída, todavía puede correr un aviso hacia atrás. Es raro, y
+queda dentro de la tolerancia o en una corrida `parcial`. Los campos descartados se cuentan ahora una
+vez por aviso, no por fila.
+
 ## 25. La misma unidad en dos portales (`duplicados.py`)
 
 Un departamento puede estar publicado en C21 y en RE/MAX a la vez (dos agencias, o el propietario con
