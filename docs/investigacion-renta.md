@@ -102,3 +102,30 @@ La TIR anula el VAN. Sumar la venta una sola vez. El año 6 solo valora la salid
 - ¿Qué campos existentes se pueden reutilizar sin migrar el esquema público, qué queda en privado y cuánto cuesta mantener el sistema?
 
 Registrar las diferencias en el issue con fuente, prueba, costo y resolución propuesta. La selección final sigue abierta hasta contrastar ambas investigaciones.
+
+## Anexo de tecnología para la revisión conjunta
+
+### Experimento geoespacial y presupuesto
+
+- [DuckDB y Parquet](https://duckdb.org/docs/stable/data/parquet/overview) permiten leer las columnas pertinentes y aplicar filtros al escaneo. Empezar con cortes por fecha y operación. Guardar el identificador del corte, versión de reglas y resultado para cada predicción.
+- Al combinar resoluciones, [H3 advierte que la contención geométrica entre padre e hijos es aproximada](https://h3geo.org/docs/library/containment/). Comparar asignación por centro, intersección con el corredor y bandas de borde. Las geometrías de revisión quedan fuera de la exportación pública.
+- Usar [QGIS](https://www.qgis.org/project/overview/) para la revisión local. Cotizar [PostGIS](https://postgis.net/docs/en/postgis_introduction.html) cuando consultas espaciales concurrentes y permisos de varios editores lo justifiquen. Medir tiempo de respuesta, costo de operación y respaldo antes de migrar.
+- Separar derecho de uso de datos, procesamiento y publicación derivada. Verificar las [condiciones de Copernicus](https://dataspace.copernicus.eu/terms-and-conditions). [Google Earth Engine](https://developers.google.com/earth-engine/guides/access) exige proyecto comercial para uso comercial. Evitar presupuestar ese cómputo como gratuito en una actividad de pago.
+- Como alternativa, el piloto puede procesar localmente extractos autorizados de dos áreas pequeñas y revisar las alertas en QGIS. Comparar el costo por hallazgo confirmado de **cada** fuente, incluyendo tiempo del analista. Si no hay hallazgos confirmados, reportar el gasto y cero confirmaciones, sin dividir por cero.
+
+### Especificación verificable de la prueba
+
+Una fila por unidad, fecha de corte y modelo. Campos mínimos propuestos para una tabla **privada** de evaluación. Nunca exponer las claves de enlace originales o datos personales.
+
+~~~text
+unidad_anonima | edificio_anonimo | fecha_corte | horizonte | fecha_disponible
+objetivo | moneda | tipo_de_superficie | calidad_de_dato | fuente_autorizada
+modelo | version_datos | p10 | p50 | p90 | fecha_resultado | valor_confirmado
+estado_del_resultado | costo_por_caso | minutos_revision | motivo_abstencion
+~~~
+
+Contrastar en los mismos casos observables. Mostrar por separado cobertura, abstenciones y pérdidas de seguimiento. Como control, repetir el cálculo excluyendo cada torre dominante y separar pronósticos con y sin el precio pedido. Registrar si la nueva información cambia el precio máximo, el orden entre A y B o la decisión de esperar. La precisión del detector de obras y el error del alquiler son dos evaluaciones distintas.
+
+### Sistemas de gestión que solo conviene evaluar a otra escala
+
+[ROCO según Yardi](https://www.yardi.com/apac/client-story/roco-management-llc-on-yardi-investment-manager/) combina Voyager, Investment Accounting e Investment Manager. [Foxfield según Juniper Square](https://www.junipersquare.com/customers/foxfield) vincula relaciones con inversores, documentos, firmas e informes. Son casos comunicados por proveedores. El piloto solo necesita un registro privado de decisiones, documentación de soporte y conciliación del presupuesto con lo realizado. La contabilidad de participaciones y los portales para inversores no forman parte del piloto.
