@@ -110,6 +110,18 @@ menos tan completa como la que la escribió (primero «completa», después cant
 | `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura cada portal solo si `atlas estado-hoy --portal …` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
 | `gaceta.yml` | 11:37 UTC, todos los días | Lee las listas de leyes y decretos municipales y abre un issue por cada norma de construcción sin revisar (`config/gaceta.yaml`) |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
+
+**Controles** (`atlas controlar`, `src/atlas/controles.py`). Cada corrida del `diario` termina comparando el
+último día completo de cada portal con la mediana de los siete anteriores: total de avisos (±10 %), avisos por
+operación (±25 %), parte con precio, superficie, zona y celda y parte en dólares (±5 puntos), mediana del precio
+de venta (±10 %), dos días sin cambios, más de una cuarta parte cambiada en un día, y más de un día sin corrida
+completa. Si algo falla, los datos quedan guardados igual y el job termina en rojo.
+
+Probado hacia atrás con los datos del 3 al 27 de diciembre de 2026: ninguna falsa alarma y un hecho real. El
+**16 de diciembre RE/MAX pasó de 5.619 a 5.030 avisos en un día**. Salieron 686, volvieron 9, y se fue el 65 %
+de los que se habían cargado en 2025: el portal limpió avisos viejos. Esas bajas **no son ventas** y hay que
+dejarlas afuera de cualquier medida de tiempo publicado. El control lo marca tres días, hasta que la mediana
+toma el nivel nuevo.
 | `humo.yml` | a mano | Dos pedidos a cada portal para saber si el runner llega a C21 y a RE/MAX sin desafío |
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
 

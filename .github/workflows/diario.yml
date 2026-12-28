@@ -194,6 +194,15 @@ jobs:
           bash .github/scripts/empujar.sh datos-repo "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})" \
             avistamientos versiones corridas tipo_cambio
 
+      # Compara el día con los anteriores (atlas/controles.py). Va después de guardar: un control que falla
+      # no pierde nada, pone el job en rojo al final para que alguien mire.
+      - name: Controles
+        id: controles
+        run: |
+          set +e
+          atlas controlar --datos datos-repo
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+
       # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. La base se deriva
       # en el disco del runner (lleva columnas privadas y nunca sale de ahí); al repo de datos solo va
       # atlas.json, que tiene solo columnas públicas. El extra `lote` (factibilidad-inmobiliaria y
@@ -218,9 +227,11 @@ jobs:
       # Se mira al final, con todo ya guardado: una captura que no quedó completa pone el job en rojo, pero
       # no impidió normalizar ni empujar lo demás.
       - name: Resultado
-        if: steps.decidir.outputs.correr_c21 == 'true' || steps.decidir.outputs.correr_remax == 'true'
         run: |
           fallo=0
+          if [ "${{ steps.controles.outputs.codigo }}" != "0" ]; then
+            echo "::error::Un control de volumen, contenido o frescura no pasó (ver el resumen)."; fallo=1
+          fi
           revisar() {
             portal="$1"; corrio="$2"; codigo="$3"
             if [ "$corrio" != "true" ]; then echo "${portal}: ya estaba completa hoy."; return; fi
