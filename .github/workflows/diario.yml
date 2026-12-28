@@ -11,6 +11,9 @@
 # El crudo saneado va al repo privado atlas-del-suelo-crudo con una clave de despliegue
 # (secreto CRUDO_DEPLOY_KEY, con permiso de escritura solo en ese repo).
 #
+# Cada clave existe solo en los pasos que clonan o empujan: la carga .github/scripts/clave.sh y se borra
+# al terminar el paso. Mientras corre el código del proyecto o de sus dependencias no hay clave en disco.
+#
 # Después, en las dos corridas (aunque la repesca no capture): `atlas normalizar` pone al día
 # avistamientos, versiones y corridas en atlas-del-suelo-datos (privado hoy, público en la etapa 4;
 # secreto DATOS_DEPLOY_KEY, escritura solo en ese repo) y deja versiones_privadas en el clon del
@@ -57,9 +60,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
+      # Las acciones van fijadas por hash de commit: una etiqueta se puede mover a otro código.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -68,21 +74,12 @@ jobs:
       - name: Instalar
         run: pip install -e .
 
-      - name: Claves de despliegue de los repos del crudo y de datos
-        env:
-          CRUDO_DEPLOY_KEY: ${{ secrets.CRUDO_DEPLOY_KEY }}
-          DATOS_DEPLOY_KEY: ${{ secrets.DATOS_DEPLOY_KEY }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$CRUDO_DEPLOY_KEY" > ~/.ssh/crudo
-          printf '%s\n' "$DATOS_DEPLOY_KEY" > ~/.ssh/datos
-          chmod 600 ~/.ssh/crudo ~/.ssh/datos
-          # Clave de host publicada por GitHub (no se confía en ssh-keyscan).
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
-          echo "GIT_SSH_COMMAND=ssh -i ~/.ssh/crudo -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
-
       - name: Clonar el repo del crudo
-        run: git clone --quiet --depth 1 "$REPO_CRUDO" crudo-repo
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.CRUDO_DEPLOY_KEY }}
+        run: |
+          source .github/scripts/clave.sh
+          git clone --quiet --depth 1 "$REPO_CRUDO" crudo-repo
 
       - name: ¿Hace falta correr?
         id: decidir
@@ -115,7 +112,10 @@ jobs:
 
       - name: Empujar al repo del crudo
         if: steps.decidir.outputs.correr_c21 == 'true'
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.CRUDO_DEPLOY_KEY }}
         run: |
+          source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh crudo-repo \
             "c21 ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura.outputs.estado || 'sin estado' }})" \
@@ -134,16 +134,20 @@ jobs:
 
       - name: Empujar RE/MAX al repo del crudo
         if: steps.decidir.outputs.correr_remax == 'true'
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.CRUDO_DEPLOY_KEY }}
         run: |
+          source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh crudo-repo \
             "remax ${fecha}: ${{ steps.decidir.outputs.modo }} (${{ steps.captura_remax.outputs.estado || 'sin estado' }})" \
             crudo corridas
 
-      # El repo de datos usa su propia clave: GIT_SSH_COMMAND se pisa dentro de cada paso.
       - name: Clonar el repo de datos
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.DATOS_DEPLOY_KEY }}
         run: |
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          source .github/scripts/clave.sh
           git clone --quiet --depth 1 "$REPO_DATOS" datos-repo
 
       # También se normaliza una corrida incompleta: sus avistamientos llevan id_corrida, y las
@@ -173,14 +177,19 @@ jobs:
       # falla, los datos no se empujan y la corrida siguiente rehace el día (un día sin capa privada
       # cuenta como pendiente).
       - name: Empujar lo privado al repo del crudo
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.CRUDO_DEPLOY_KEY }}
         run: |
+          source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh crudo-repo "c21 ${fecha}: versiones privadas y fichas" \
             versiones_privadas fichas
 
       - name: Empujar al repo de datos
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.DATOS_DEPLOY_KEY }}
         run: |
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh datos-repo "datos ${fecha}: normalizado (${{ steps.decidir.outputs.modo }})" \
             avistamientos versiones corridas tipo_cambio
@@ -199,8 +208,10 @@ jobs:
 
       - name: Empujar atlas.json al repo de datos
         if: vars.PUBLICAR_WEB == 'true'
+        env:
+          CLAVE_DESPLIEGUE: ${{ secrets.DATOS_DEPLOY_KEY }}
         run: |
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/datos -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
           bash .github/scripts/empujar.sh datos-repo "web ${fecha}: atlas.json" web
 

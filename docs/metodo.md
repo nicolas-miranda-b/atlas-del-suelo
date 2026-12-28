@@ -113,7 +113,12 @@ menos tan completa como la que la escribió (primero «completa», después cant
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
 
 Cada repo tiene su clave de despliegue SSH con escritura solo en él: `CRUDO_DEPLOY_KEY` para el crudo
-y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. El orden es: (1) se
+y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. Cada clave se carga solo
+en los pasos que clonan o empujan (`.github/scripts/clave.sh`) y se borra al terminar el paso, también si
+falla: mientras se instalan dependencias, se captura o se normaliza no hay ninguna clave en disco ni en el
+entorno. Las acciones de `diario.yml` van fijadas por hash de commit, con la versión en un comentario. Todo
+corre en un solo job, así que una dependencia maliciosa todavía podría modificar los scripts que usan los
+pasos siguientes; evitarlo pide separar la captura y el empuje en dos jobs. El orden es: (1) se
 empuja el crudo recién capturado, y si eso falla no se normaliza; (2) se normaliza; (3) un segundo
 commit al crudo guarda `versiones_privadas/`; (4) se empujan las capas públicas al repo de datos. Si
 falla (3), (4) no corre y la corrida siguiente rehace el día, porque un día sin capa privada cuenta
