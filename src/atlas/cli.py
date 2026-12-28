@@ -1,5 +1,6 @@
 """Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
-``fichas``, ``resanear-fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web``, ``lote`` y ``gaceta``.
+``fichas``, ``resanear-fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web``, ``lote``,
+``controlar`` y ``gaceta``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
 ``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
@@ -20,6 +21,7 @@ from atlas import (
     __version__,
     almacen,
     captura,
+    controles,
     corredores,
     fichas,
     fuentes,
@@ -132,6 +134,15 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
     print(texto)
     _al_resumen_del_job(texto)
     return 0
+
+
+def _controlar(args: argparse.Namespace) -> int:
+    hoy = almacen.fecha_bolivia(almacen.ahora_utc())
+    alertas = controles.revisar(args.datos, hoy, args.fecha)
+    texto = controles.resumen_markdown(alertas)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 4 if alertas else 0
 
 
 def _gaceta(args: argparse.Namespace) -> int:
@@ -424,6 +435,15 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--hasta", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, hoy en Bolivia)")
     p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
     p.set_defaults(funcion=_tipo_cambio)
+
+    p = sub.add_parser(
+        "controlar", help="volumen, contenido y frescura del día contra los anteriores; sale con 4 si falla"
+    )
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
+    p.add_argument(
+        "--fecha", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, el último completo)"
+    )
+    p.set_defaults(funcion=_controlar)
 
     p = sub.add_parser("gaceta", help="normas de construcción nuevas en la Gaceta Municipal de Santa Cruz")
     p.add_argument("--config", type=Path, default=gaceta.RUTA_CONFIG, help="listas y normas ya revisadas")
