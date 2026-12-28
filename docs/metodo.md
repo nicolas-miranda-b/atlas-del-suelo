@@ -577,6 +577,7 @@ atlas lote --zona f1-segundo-anillo --superficie 600 --frente 20 [--fondo 30] [-
            [--mezcla 1:55:40,2:85:45,3:115:15] [--comparar] [--atlas-json outputs/web/atlas-ejemplo.json]
            [--precio-m2 1:1650,2:1600] [--costo-obra 480] [--absorcion 2] [--meses-obra 24] [--tasa 0.20]
            [--eficiencia 0.70] [--vendible-computable 0.90] [--categoria-retiro 1] [--ecosostenible]
+           [--torre-aislada]
 ```
 
 imprime la ficha en Markdown: capacidad, precio máximo y sensibilidad de cada configuración lado a lado
@@ -594,21 +595,25 @@ JSON (2 en m², 4 en ocupación y eficiencia), enteros iguales, y el precio máx
 - **Lote**: `S` (m²), `F` frente (m), `P` fondo (`S / F` si no se da), `esquina` (uno de los lados de
   largo `P` da a la segunda calle).
 - **Norma** (de las reglas verificadas de la zona; los casos de paridad la traen completa en `norma`):
-  `ia`, `rfo` (5), `lmc` (3), `nb` niveles de basamento (6), `h` altura de piso (3,4), `apoyo` (0,7),
-  `retiro[3]` (3,5; 3; 2), `incremento[3]` (0,25; 0,2; 0,15), `incentivo_eco`, `est_mayor_80` (1),
+  `ia` (con basamento apoyado), `ia_torre` (torre aislada), `rfo` (5), `lmc` línea de voladizo del
+  basamento (3), `nb` niveles de basamento (5), `h` altura de piso (3,4), `apoyo` (0,7),
+  `retiro[3]` (3,5; 3; 2), `incremento[3]` (0,25; 0,2; 0,15), `incentivo_eco`, `eco_minimo` (720),
+  `est_mayor_80` (1),
   `est_menor_80` (0,25), `est_visitas` (0,15), `modulo_est` (25), `uso_colectivo` (0,07).
 - **Supuestos de capacidad**: `vc` vendible/computable (0,90), `ef` eficiencia vendible/construido
   (0,70), `cp` computable por planta (0,85), `pmin` planta mínima (150 m²), `cat` categoría de retiro
-  (1), `eco` (no), `nmax` niveles (60).
+  (1), `eco` (no), `aislada` (no), `nmax` niveles (60).
 - **Mezcla**: tipologías `(dᵢ dormitorios, mᵢ m², pᵢ participación)`; las participaciones se normalizan
   a suma 1.
 
 ### 22.2 Planta de cada nivel `n` (1 = planta baja), `c = cat − 1`
 
+Con torre aislada no hay basamento: `nb = 0` y todos los niveles son de torre.
+
 Basamento (`n ≤ nb`):
 
 ```
-frontal      = rfo si n ≤ 2, si no lmc
+frontal      = rfo si n = 1, si no lmc
 ancho        = F − (frontal si esquina, si no 0)
 prof         = P − frontal
 si ancho ≤ 0 o prof ≤ 0: planta = 0
@@ -620,8 +625,8 @@ Torre (`n > nb`), `k = n − nb` (por verificar: desde 1 en el primer nivel de t
 
 ```
 r     = retiro[c] + incremento[c]·k
-ancho = F − lmc − r si esquina, si no F − 2·r
-prof  = P − lmc − r
+ancho = F − rfo − r si esquina, si no F − 2·r
+prof  = P − rfo − r
 planta = ancho·prof si ancho > 0 y prof > 0, si no 0
 ```
 
@@ -631,7 +636,8 @@ colindancias (dos laterales y el fondo; en esquina, una lateral y el fondo).
 ### 22.3 Volumen
 
 ```
-objetivo = ia·(1 + (incentivo_eco si eco, si no 0))·S
+indice = ia_torre si aislada, si no ia
+objetivo = indice·(1 + (incentivo_eco si eco y S ≥ eco_minimo − EPS, si no 0))·S
 acumulado = 0; limitado = "niveles_max"
 para n = 1 … nmax:
     planta = planta(n)
@@ -666,7 +672,7 @@ area_uso_colectivo = uso_colectivo·S si Σ nᵢ > 20, si no 0   (informativa)
 ```
 
 Avisos: superficie o frente por debajo del mínimo verificado (`superficie_minima_*`, `frente_minimo_*`,
-los de esquina si es esquina), límite por retiros o por el tope de niveles, y cuando el máximo de los
+los de esquina si es esquina), incentivo ecosostenible pedido en un lote más chico que el mínimo, límite por retiros o por el tope de niveles, y cuando el máximo de los
 construidos es el de computables + estacionamientos (la eficiencia supuesta no deja lugar a los
 estacionamientos).
 
@@ -722,7 +728,7 @@ intereses dentro del residual.
 - `lotes_ejemplo`: 4 lotes **hipotéticos** (`"hipotetico": true`; no son avisos ni terrenos reales),
   dos por faja, medianero y esquina, con la capacidad, el precio máximo y la sensibilidad de las tres
   configuraciones, con los precios del corredor del mismo JSON.
-- `casos_paridad`: 10 de `"tipo": "capacidad"` (lote, norma, mezcla, supuestos → salida completa, con
+- `casos_paridad`: 13 de `"tipo": "capacidad"` (lote, norma, mezcla, supuestos → salida completa, con
   las plantas) y 8 de `"tipo": "precio_maximo"` (`parametros` completos de `factibilidad-inmobiliaria`
   → precio máximo, método y ventas). Las pruebas del repo los recalculan desde sus entradas.
 

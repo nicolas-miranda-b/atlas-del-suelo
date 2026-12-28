@@ -124,6 +124,13 @@ def supuestos_web(
             "1, 2 o 3",
             "supuesto (1.ª: dormitorios y estar, la más exigente)",
         ),
+        _supuesto(
+            "torre_aislada",
+            "Torre aislada, sin basamento",
+            cap.torre_aislada,
+            "sí o no",
+            "elección del proyecto: cambia el índice y quita los apoyos (Ley 1933, arts. 413, 432 y 434)",
+        ),
         _supuesto("niveles_max", "Tope de niveles del cálculo", cap.niveles_max, "niveles", "supuesto"),
         _supuesto(
             "estacionamiento_80_exactos",
@@ -231,6 +238,7 @@ def supuestos_capacidad_dict(sup: SupuestosCapacidad) -> dict[str, Any]:
         "planta_minima_m2": sup.planta_minima_m2,
         "categoria_retiro": sup.categoria_retiro,
         "ecosostenible": sup.ecosostenible,
+        "torre_aislada": sup.torre_aislada,
         "niveles_max": sup.niveles_max,
     }
 
@@ -359,8 +367,10 @@ def lotes_ejemplo_web(
 # ---- Casos de paridad ------------------------------------------------------------------- #
 
 _ECO = replace(SupuestosCapacidad(), ecosostenible=True)
+_AISLADA = replace(SupuestosCapacidad(), torre_aislada=True)
 #: (id, zona, lote, mezcla, supuestos): cubren medianero y esquina, las dos fajas, límite por índice y por
-#: retiros, incentivo ecosostenible, otra categoría de retiro, departamentos de 80 m² exactos y lotes chicos.
+#: retiros, incentivo ecosostenible (con y sin el terreno mínimo), torre aislada, otra categoría de retiro,
+#: departamentos de 80 m² exactos y lotes chicos.
 CASOS_CAPACIDAD: tuple[tuple[str, str, Lote, tuple[Tipologia, ...], SupuestosCapacidad], ...] = (
     ("cap-01", "f1-segundo-anillo", Lote(600, 20, 30), MEZCLA_POR_OMISION, SupuestosCapacidad()),
     ("cap-02", "f1-segundo-anillo", Lote(900, 25, 36, True), MEZCLA_POR_OMISION, SupuestosCapacidad()),
@@ -384,6 +394,9 @@ CASOS_CAPACIDAD: tuple[tuple[str, str, Lote, tuple[Tipologia, ...], SupuestosCap
         CONFIGURACIONES_POR_OMISION[2].mezcla,
         replace(SupuestosCapacidad(), niveles_max=12, planta_minima_m2=300.0),
     ),
+    ("cap-11", "f1-segundo-anillo", Lote(1200, 30), MEZCLA_POR_OMISION, _AISLADA),
+    ("cap-12", "f3-cristo-redentor", Lote(2000, 40, 50, True), MEZCLA_POR_OMISION, _AISLADA),
+    ("cap-13", "f1-segundo-anillo", Lote(600, 20, 30), MEZCLA_POR_OMISION, _ECO),
 )
 
 #: Lotes con precios fijos (USD/m² por dormitorios) para los casos del precio máximo: no dependen del Atlas.
@@ -408,7 +421,7 @@ def caso_capacidad(
 
 
 def casos_paridad_web(zonas: Mapping[str, Zona]) -> list[dict[str, Any]]:
-    """10 casos de capacidad y 8 de precio máximo (4 lotes en el caso base y 4 escenarios)."""
+    """13 casos de capacidad y 8 de precio máximo (4 lotes en el caso base y 4 escenarios)."""
     casos = [
         caso_capacidad(id_caso, zonas[zona], lote, mezcla, sup)
         for id_caso, zona, lote, mezcla, sup in CASOS_CAPACIDAD
@@ -491,6 +504,7 @@ def _valor(valor: object) -> str:
 REGLAS_FICHA = (
     "uso_suelo",
     "indice_aprovechamiento",
+    "indice_aprovechamiento_torre_aislada",
     "retiro_frontal_obligatorio",
     "linea_maxima_construccion",
     "retiro_frontal_esquina",
@@ -505,6 +519,7 @@ REGLAS_FICHA = (
     "incremento_torre_tercera",
     "altura_maxima",
     "incentivo_ecosostenible",
+    "superficie_minima_ecosostenible",
     "estacionamiento_mayor_80",
     "estacionamiento_menor_80",
     "estacionamiento_visitas",
@@ -626,7 +641,8 @@ def ficha(
         f"- Vendible / computable: {_pct(sup.vendible_computable)}; eficiencia vendible / construido: "
         f"{_pct(sup.eficiencia)}; computable por planta: {_pct(sup.computable_por_planta)}; planta mínima "
         f"{_miles(sup.planta_minima_m2)} m²; retiros de {sup.categoria_retiro}.ª categoría hacia colindancias"
-        + ("; con incentivo ecosostenible" if sup.ecosostenible else ""),
+        + ("; con incentivo ecosostenible" if sup.ecosostenible else "")
+        + ("; torre aislada, sin basamento" if sup.torre_aislada else "; con basamento apoyado"),
         f"- Costo de obra: USD {_miles(sup_res.costo_obra_m2)} por m² construido; plazo de obra "
         f"{sup_res.meses_obra} meses; absorción {absorcion}; tasa exigida {_pct(sup_res.tasa_exigida)} anual",
         f"- Atraso: {_pct(atraso)} del costo de obra por mes ({fuente_atraso}), además del costo financiero "

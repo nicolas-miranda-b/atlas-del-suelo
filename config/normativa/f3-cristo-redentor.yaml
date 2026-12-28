@@ -15,7 +15,8 @@ codigo: F3
 corredor: zona-norte
 ubicacion: >-
   Lotes con frente al 4.º anillo, a la Av. Internacional y a las avenidas troncales o ejes de desarrollo
-  metropolitano: Av. Cristo Redentor, Av. Grigotá y Av. Virgen de Cotoca (Tomo II, art. 220, inc. 3).
+  metropolitano: Av. Cristo Redentor, Av. Grigotá, Av. Virgen de Cotoca (Tomo II, art. 220, inc. 3) y
+  Santos Dumont (Ley 1933/2026, art. 434).
 aplicacion: >-
   Para el corredor Zona Norte: solo los lotes con frente a la Av. Cristo Redentor en el tramo entre el
   2.º y el 8.º anillo (fuera del 8.º anillo el IA es otro). Un lote del interior de las unidades
@@ -37,9 +38,17 @@ documentos:
       1005/2018, 1344/2020 y 1869/2026; PDF creado el 2026-04-30, 309 páginas. Los cuadros de cada
       zona y faja (arts. 415 a 438) son imágenes dentro del PDF: se leyeron como imagen.
     sha256: 9e30c647305012282859a5579fc6cd484e9460ffb720d94efc7f7c3a4ffc0928
+  ley_1933:
+    titulo: "Ley Autonómica Municipal GAMSCS 1933/2026, que modifica el Código de Urbanismo y Obras"
+    url: "https://www.gmsantacruz.gob.bo/pdf/Leyes-Autonomicas-Municipales/Ley%201933.pdf"
+    edicion: >-
+      Promulgada el 2026-12-15; PDF creado el 2026-12-16, 87 páginas escaneadas: se leyeron como imagen.
+      Cambia 38 artículos del Tomo III, entre ellos 382, 406, 410, 413, 432 a 436, 452, 455, 458 y 615.
+    sha256: 40823a19951bc07cf9855db87c0783e7f4e4288566da4eeef87a24f2b6e2fea0
 aviso: >-
-  No reemplaza una consulta al municipio ni un estudio de suelo. Las leyes modificatorias se leyeron a
-  través del texto ordenado del Código, no por separado.
+  No reemplaza una consulta al municipio ni un estudio de suelo. Reglas con la Ley 1933/2026; lo que esa
+  ley no cambió sale del texto ordenado del Código (hasta la Ley 1869/2026). Los trámites iniciados
+  antes de que la Ley 1933 se publicara siguen con la norma anterior.
 
 reglas:
   uso_suelo:
@@ -53,44 +62,61 @@ reglas:
       servicios de nivel distrital (B) y urbano (A). Las actividades admitidas están en los cuadros de
       usos según nivel de atendimiento y grado de molestia.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 2)", pagina_pdf: 69}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
       - {documento: tomo_ii, articulo: "316 (uso mixto)", pagina_pdf: 41, pagina_impresa: 40}
 
   indice_aprovechamiento:
-    nombre: Índice de aprovechamiento (IA)
-    valor: 14.0
-    unidad: m²/m²
-    estado: verificado
-    verificado_el: 2026-12-04
-    nota: >-
-      Del 2.º al 8.º anillo. Superficie computable máxima = IA × superficie del terreno. El art. 413 lo
-      condiciona a la verificación previa de la infraestructura de servicios básicos.
-    fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 25}
-
-  indice_aprovechamiento_fuera_8_anillo:
-    nombre: Índice de aprovechamiento fuera del 8.º anillo
+    nombre: Índice de aprovechamiento con basamento apoyado (IA)
     valor: 10.0
     unidad: m²/m²
     estado: verificado
-    verificado_el: 2026-12-04
-    nota: No lo usa el cálculo de esta zona (tramo del 2.º al 8.º anillo); se deja para comparar.
+    verificado_el: 2026-12-28
+    nota: >-
+      Superficie computable máxima = IA × superficie del terreno, en edificios con basamento
+      apoyado en las colindancias. Del 2.º al 8.º anillo, con verificación previa de los
+      servicios básicos. Con la Ley 1869 era 14.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 25}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 21}
+
+  indice_aprovechamiento_torre_aislada:
+    nombre: Índice de aprovechamiento con torre aislada (IA)
+    valor: 12.0
+    unidad: m²/m²
+    estado: verificado
+    verificado_el: 2026-12-28
+    nota: >-
+      Para la torre aislada sin basamento, si el retiro frontal obligatorio se destina
+      exclusivamente a acceso peatonal, acceso vehicular, jardines y áreas de esparcimiento.
+    fuentes:
+      - {documento: ley_1933, articulo: "434 (cuadro F3, consideración ***)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 21}
+
+  indice_aprovechamiento_fuera_8_anillo:
+    nombre: Índice de aprovechamiento fuera del 8.º anillo, con basamento apoyado
+    valor: 6.0
+    unidad: m²/m²
+    estado: verificado
+    verificado_el: 2026-12-28
+    nota: >-
+      Con torre aislada, 8. No lo usa el cálculo de esta zona (tramo del 2.º al 8.º anillo); se
+      deja para comparar.
+    fuentes:
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413 (cuadro de IA y altura, fila F3)", pagina_pdf: 21}
 
   servicios_basicos:
     nombre: Condición de infraestructura de servicios básicos
-    valor: previa verificación de agua potable, alcantarillado sanitario, electricidad y pavimento
+    valor: >-
+      previa verificación de agua potable, alcantarillado sanitario, electricidad y pavimento
     unidad: null
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
       Sin alcantarillado se puede presentar un sistema alternativo aprobado por el operador; sin
       pavimento, la aprobación y el compromiso ante el Gobierno Autónomo Municipal.
     fuentes:
-      - {documento: tomo_iii, articulo: "413 (cuadro, fila F3, y nota 2)", pagina_pdf: 26}
+      - {documento: ley_1933, articulo: "413 (cuadro, fila F3, y nota 2)", pagina_pdf: 22}
 
   computo_ia:
     nombre: Qué computa en el IA
@@ -105,30 +131,34 @@ reglas:
       - {documento: tomo_iii, articulo: "414", pagina_pdf: 28}
 
   retiro_frontal_obligatorio:
-    nombre: Retiro frontal obligatorio en planta baja (RFO)
+    nombre: Retiro frontal obligatorio (RFO)
     valor: 5.0
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
-      En el retiro se pueden poner columnas a 3,00 m de la línea municipal, con una galería de doble
-      altura que abarca los niveles 1 (planta baja) y 2.
+      Rige en la planta baja y en toda la torre. En el basamento, desde el nivel 2, el edificio
+      puede avanzar en voladizo hasta la línea de voladizo. Antes de la Ley 1933 la torre
+      llegaba a 3 m.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, punto 3 y consideraciones)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "382, inc. 2", pagina_pdf: 11}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "382, inc. 2", pagina_pdf: 15}
+      - {documento: ley_1933, articulo: "434 (perfil volumétrico)", pagina_pdf: 64}
 
   linea_maxima_construccion:
-    nombre: Línea máxima de construcción sobre el retiro frontal (LMC)
+    nombre: Línea de voladizo del basamento, desde la línea municipal
     valor: 3.0
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
-      Distancia desde la línea municipal. Es la línea máxima del basamento y de la torre; la torre puede
-      elevarse entera sobre ella.
+      El cuadro permite un voladizo de 2,00 m sobre el retiro de 5,00 m: quedan 3,00 m hasta la
+      línea municipal. Vale para el basamento, desde el nivel 2; la torre va en el retiro de
+      5,00 m.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "406, inc. 1", pagina_pdf: 21}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "434 (perfil volumétrico)", pagina_pdf: 64}
+      - {documento: ley_1933, articulo: "406", pagina_pdf: 18}
 
   retiro_frontal_esquina:
     nombre: Retiro frontal en lotes de esquina
@@ -142,35 +172,39 @@ reglas:
 
   niveles_basamento:
     nombre: Niveles del basamento
-    valor: 6
+    valor: 5
     unidad: niveles
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "410 (cuadro, fila F3)", pagina_pdf: 23}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "410 (cuadro, fila F3)", pagina_pdf: 20}
 
   altura_piso_a_piso:
     nombre: Altura de piso a piso
     valor: 3.4
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
+    nota: >-
+      Donde la norma fija un número de niveles se puede sumar uno bajando la altura entre 3,10 y
+      3,40 m, con evaluación de la Oficina Técnica; esta faja no tiene número de niveles.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413, nota sobre altura", pagina_pdf: 22}
 
   apoyo_colindancias_basamento:
     nombre: Apoyo a colindancias laterales y de fondo, hasta la altura del basamento
     valor: 0.7
     unidad: fracción de la longitud de cada colindancia
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
-      Por encima del basamento, los niveles cumplen los retiros laterales y de fondo de patio. El apoyo
-      se mide desde el borde externo del muro y no admite tolerancia.
+      Por encima del basamento, los niveles cumplen los retiros laterales y de fondo de patio.
+      El apoyo se mide desde el borde externo del muro y no admite tolerancia.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "410 (cuadro, fila F3, y consideración 1)", pagina_pdf: 23}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "410 (cuadro, fila F3, y consideraciones)", pagina_pdf: 20}
       - {documento: tomo_iii, articulo: "404, inc. 3", pagina_pdf: 21}
 
   apoyo_subsuelo:
@@ -186,101 +220,138 @@ reglas:
       - {documento: tomo_iii, articulo: "404, inc. 1", pagina_pdf: 20}
 
   retiro_primera_categoria:
-    nombre: Retiro lateral y de fondo de 1.ª categoría, hasta el basamento
+    nombre: Retiro lateral y de fondo de 1.ª categoría, en el basamento (R1)
     valor: 3.5
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
-    nota: Para fachadas de ambientes de 1.ª categoría (dormitorios, estar, comedor, oficinas).
+    verificado_el: 2026-12-28
+    nota: >-
+      El retiro menor (R2, 2,50 m) no se aplica: ver retiro_reducido_basamento. Para fachadas de
+      ambientes de 1.ª categoría (dormitorios, estar, comedor, oficinas; art. 442).
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "452", pagina_pdf: 90}
-      - {documento: tomo_iii, articulo: "442 (categorías de ambientes)", pagina_pdf: 85}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "452", pagina_pdf: 81}
 
   retiro_segunda_categoria:
-    nombre: Retiro lateral y de fondo de 2.ª categoría, hasta el basamento
+    nombre: Retiro lateral y de fondo de 2.ª categoría, en el basamento (R1)
     valor: 3.0
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
+    nota: >-
+      El retiro menor (R2, 2,00 m) no se aplica: ver retiro_reducido_basamento.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "455", pagina_pdf: 91}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "455", pagina_pdf: 81}
 
   retiro_tercera_categoria:
-    nombre: Retiro lateral y de fondo de 3.ª categoría, hasta el basamento
+    nombre: Retiro lateral y de fondo de 3.ª categoría, en el basamento (R1)
     valor: 2.0
     unidad: m
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
+    nota: >-
+      El retiro menor (R2, 1,50 m) no se aplica: ver retiro_reducido_basamento.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "458", pagina_pdf: 91}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "458", pagina_pdf: 82}
+
+  retiro_reducido_basamento:
+    nombre: Retiro menor en los primeros niveles del basamento (R2)
+    valor: >-
+      no se aplica: el cálculo usa R1 en todo el basamento (supuesto prudente)
+    unidad: null
+    estado: por_verificar
+    verificado_el: null
+    nota: >-
+      R2 es 2,50 / 2,00 / 1,50 m según la categoría. El encabezado del cuadro y el dibujo lo
+      ponen en los niveles 1 a 3; la consideración del mismo cuadro dice que solo vale para
+      basamentos de hasta tres niveles y que, si el basamento es más alto, va R1 en todos. El
+      cálculo sigue la consideración, que da menos m². Falta que lo confirme un arquitecto.
+    fuentes:
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "452, 455 y 458", pagina_pdf: 81}
+      - {documento: ley_1933, articulo: "434 (perfil volumétrico)", pagina_pdf: 64}
 
   incremento_torre_primera:
     nombre: Incremento del retiro de 1.ª categoría por nivel de torre
     valor: 0.25
     unidad: m por nivel
     estado: verificado
-    verificado_el: 2026-12-04
-    nota: "El cuadro lo escribe «3,50 + (0,25 × N.º nivel torre)»."
+    verificado_el: 2026-12-28
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "452", pagina_pdf: 90}
+      - {documento: ley_1933, articulo: "434 (cuadro F3, torre)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "452", pagina_pdf: 81}
 
   incremento_torre_segunda:
     nombre: Incremento del retiro de 2.ª categoría por nivel de torre
     valor: 0.2
     unidad: m por nivel
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "455", pagina_pdf: 91}
+      - {documento: ley_1933, articulo: "434 (cuadro F3, torre)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "455", pagina_pdf: 81}
 
   incremento_torre_tercera:
     nombre: Incremento del retiro de 3.ª categoría por nivel de torre
     valor: 0.15
     unidad: m por nivel
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "458", pagina_pdf: 91}
+      - {documento: ley_1933, articulo: "434 (cuadro F3, torre)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "458", pagina_pdf: 82}
 
   conteo_nivel_torre:
     nombre: Desde qué nivel se cuenta el «N.º nivel torre»
-    valor: desde 1 en el primer nivel sobre el basamento (supuesto)
+    valor: desde 1 en el primer nivel de la torre (supuesto)
     unidad: null
     estado: por_verificar
     verificado_el: null
     nota: >-
-      El cuadro no dice si el número es el del nivel dentro de la torre o el del edificio. El cálculo
-      cuenta desde 1 en el primer nivel de la torre; si fuera el del edificio, los retiros serían
-      mayores y la torre más angosta. Hay que confirmarlo con la Oficina Técnica.
+      El cuadro no dice si el número es el del nivel dentro de la torre o el del edificio. Con
+      basamento, el cálculo cuenta desde el primer nivel de la torre; si fuera el del edificio,
+      los retiros serían mayores y la torre más angosta. En la torre aislada los dos conteos
+      coinciden, porque empieza en la planta baja. Hay que confirmarlo con la Oficina Técnica.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3, torre)", pagina_pdf: 69}
+      - {documento: ley_1933, articulo: "434 (cuadro F3, torre)", pagina_pdf: 63}
 
   torre_permitida:
-    nombre: Torre sobre el basamento
+    nombre: Torre sobre el basamento, o aislada
     valor: true
     unidad: null
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
 
   altura_maxima:
     nombre: Altura máxima
     valor: definida por el IA y los retiros laterales y de fondo
     unidad: null
     estado: verificado
-    verificado_el: 2026-12-04
-    nota: No hay un número fijo de pisos para la faja.
+    verificado_el: 2026-12-28
+    nota: >-
+      No hay un número fijo de pisos para la faja. La Dirección General de Aeronáutica Civil
+      puede fijar un tope menor en la zona de protección de un aeródromo.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "413 (cuadro, fila F3)", pagina_pdf: 25}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413 (cuadro, fila F3, y nota sobre la DGAC)", pagina_pdf: 21}
       - {documento: tomo_iii, articulo: "408", pagina_pdf: 22}
+
+  certificacion_dgac:
+    nombre: Certificación de altura máxima de la autoridad aeronáutica
+    valor: >-
+      obligatoria para los proyectos dentro de la zona de protección de un aeródromo
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-28
+    nota: >-
+      El piloto no sabe qué tope fijaría la autoridad: la altura puede quedar limitada.
+    fuentes:
+      - {documento: ley_1933, articulo: "434 (cuadro F3, consideraciones)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "413 (cuadro, fila F3)", pagina_pdf: 21}
 
   factor_ocupacion:
     nombre: Factor de ocupación del terreno (FOT)
@@ -293,33 +364,45 @@ reglas:
       retiro frontal, la línea máxima, el apoyo a colindancias y los retiros de patio.
     fuentes:
       - {documento: tomo_iii, articulo: "401", pagina_pdf: 20}
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
 
   incentivo_ecosostenible:
     nombre: Incentivo por edificio ecosostenible
     valor: 0.2
     unidad: fracción del IA (incremento)
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
-      «Según reglamento vigente»: las condiciones están en el Reglamento de Edificios Ecosostenibles,
-      que no se leyó. El cálculo no lo aplica salvo que se pida.
+      Las condiciones están en el Reglamento de Edificios Ecosostenibles, que no se leyó. El
+      cálculo no lo aplica salvo que se pida, y nunca en un lote más chico que el mínimo.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "356, incs. 5 y 6", pagina_pdf: 5}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "356, incs. 5 a 7", pagina_pdf: 15}
+
+  superficie_minima_ecosostenible:
+    nombre: Superficie mínima de terreno para el incentivo ecosostenible
+    valor: 720.0
+    unidad: m²
+    estado: verificado
+    verificado_el: 2026-12-28
+    nota: >-
+      De un lote individual o de una integración parcelaria aprobada.
+    fuentes:
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "356, inc. 7", pagina_pdf: 15}
 
   volumen_adicional_cubierta:
     nombre: Volumen adicional en la cubierta
     valor: 0.5
     unidad: fracción de la superficie cubierta
     estado: verificado
-    verificado_el: 2026-12-04
+    verificado_el: 2026-12-28
     nota: >-
-      Terraza o volumen sobre la cubierta (dúplex, tanques, sala de máquinas, área recreativa) hasta el
+      Terraza o volumen sobre la cubierta (tanques, sala de máquinas, área recreativa) hasta el
       50 % de la cubierta. El cálculo no lo suma a lo vendible.
     fuentes:
-      - {documento: tomo_iii, articulo: "434 (cuadro F3)", pagina_pdf: 69}
-      - {documento: tomo_iii, articulo: "615, inc. 5", pagina_pdf: 140}
+      - {documento: ley_1933, articulo: "434 (cuadro F3)", pagina_pdf: 63}
+      - {documento: ley_1933, articulo: "394 y 615, inc. 4", pagina_pdf: 84}
 
   superficie_minima_lote:
     nombre: Superficie mínima de lote
@@ -396,10 +479,11 @@ reglas:
     valor: 0.07
     unidad: fracción de la superficie del terreno
     estado: verificado
-    verificado_el: 2026-12-04
-    nota: Recreativa (juegos, piscina, jardines) u otros usos comunes, abiertos o cubiertos.
+    verificado_el: 2026-12-28
+    nota: >-
+      Recreativa (juegos, piscina, jardines) u otros usos comunes, abiertos o cubiertos.
     fuentes:
-      - {documento: tomo_iii, articulo: "615, inc. 2", pagina_pdf: 140}
+      - {documento: ley_1933, articulo: "615, inc. 2", pagina_pdf: 84}
 
   asignacion_del_lote:
     nombre: Si un lote concreto es F3
@@ -414,3 +498,16 @@ reglas:
     fuentes:
       - {documento: tomo_ii, articulo: "209 y 220, inc. 3", pagina_pdf: 9, pagina_impresa: 8}
       - {documento: tomo_iii, articulo: "409", pagina_pdf: 22}
+
+  tramites_anteriores:
+    nombre: Trámites iniciados antes de la Ley 1933
+    valor: >-
+      siguen con la norma vigente cuando se iniciaron, salvo que el interesado pida la nueva
+    unidad: null
+    estado: verificado
+    verificado_el: 2026-12-28
+    nota: >-
+      La ley rige desde su publicación en la Gaceta Municipal; se promulgó el 15 de diciembre de
+      2026. El piloto calcula solo con la norma nueva.
+    fuentes:
+      - {documento: ley_1933, articulo: "disposición transitoria única", pagina_pdf: 86}

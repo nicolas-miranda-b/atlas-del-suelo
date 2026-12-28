@@ -28,6 +28,7 @@ AVISO = "No reemplaza una consulta al municipio ni un estudio de suelo."
 #: Reglas numéricas que necesita ``atlas.lote`` (todas verificadas en las zonas cargadas).
 REGLAS_CAPACIDAD = (
     "indice_aprovechamiento",
+    "indice_aprovechamiento_torre_aislada",
     "retiro_frontal_obligatorio",
     "linea_maxima_construccion",
     "niveles_basamento",
@@ -40,6 +41,7 @@ REGLAS_CAPACIDAD = (
     "incremento_torre_segunda",
     "incremento_torre_tercera",
     "incentivo_ecosostenible",
+    "superficie_minima_ecosostenible",
     "estacionamiento_mayor_80",
     "estacionamiento_menor_80",
     "estacionamiento_visitas",
@@ -141,14 +143,16 @@ class Zona(_Modelo):
         return self.reglas[clave].numero
 
     def cita(self, clave: str) -> str:
-        """Cita corta: «CUO Tomo III, art. 432 (cuadro F1), p. 59 del PDF»; varias, separadas por «; »."""
+        """Cita corta: «Ley 1933, art. 432 (cuadro F1), p. 51 del PDF»; varias, separadas por «; »."""
         partes = []
         for fuente in self.reglas[clave].fuentes:
-            tomo = fuente.documento.removeprefix("tomo_").upper()
+            numero = fuente.documento.partition("_")[2]
+            origen = f"Ley {numero}" if fuente.documento.startswith("ley_") else f"CUO Tomo {numero.upper()}"
             pagina = f"p. {fuente.pagina_pdf} del PDF"
             if fuente.pagina_impresa is not None and fuente.pagina_impresa != fuente.pagina_pdf:
                 pagina += f" (impresa {fuente.pagina_impresa})"
-            partes.append(f"CUO Tomo {tomo}, art. {fuente.articulo}, {pagina}")
+            articulo = f"art. {fuente.articulo}" if fuente.articulo[0].isdigit() else fuente.articulo
+            partes.append(f"{origen}, {articulo}, {pagina}")
         return "; ".join(partes)
 
     def url(self, clave: str) -> str | None:

@@ -4,9 +4,9 @@ Un volumen simplificado y explícito, piso por piso, que se puede repetir en el 
 fórmulas (``docs/metodo.md`` §22). Entra un lote rectangular (superficie, frente, fondo, si es esquina)
 y las reglas numéricas de su zona (:class:`Norma`, de ``config/normativa/<zona>.yaml``); salen:
 
-* la planta de cada nivel: basamento con el retiro frontal (5 m en los niveles 1 y 2, la línea máxima de
-  construcción desde el 3) y apoyo parcial a colindancias; torre con retiros laterales y de fondo que
-  crecen por nivel;
+* la planta de cada nivel: basamento con el retiro frontal (5 m en la planta baja, la línea de voladizo
+  desde el nivel 2) y apoyo parcial a colindancias; torre en el retiro de 5 m, con retiros laterales y de
+  fondo que crecen por nivel. O la **torre aislada**, sin basamento ni apoyos, que tiene otro índice;
 * m² computables: el índice de aprovechamiento × la superficie, salvo que los retiros no dejen llegar;
 * m² vendibles (una fracción de lo computable) y construidos (vendibles / eficiencia, y al menos lo
   computable más los estacionamientos);
@@ -39,15 +39,17 @@ class Norma:
     """Las reglas numéricas de una zona que usa el cálculo (todas verificadas)."""
 
     zona: str
-    ia: float  # índice de aprovechamiento, m²/m²
-    rfo: float  # retiro frontal obligatorio en planta baja (niveles 1 y 2), m
-    lmc: float  # línea máxima de construcción desde la línea municipal (nivel 3 en adelante), m
+    ia: float  # índice de aprovechamiento con basamento apoyado, m²/m²
+    ia_torre: float  # índice con torre aislada, sin basamento, m²/m²
+    rfo: float  # retiro frontal obligatorio (planta baja y torre), m
+    lmc: float  # línea de voladizo del basamento, desde la línea municipal (nivel 2 en adelante), m
     niveles_basamento: int
     altura_piso: float  # m
     apoyo: float  # fracción de cada colindancia en la que el basamento se apoya
     retiro: tuple[float, float, float]  # retiro de patio de 1.ª, 2.ª y 3.ª categoría, m
     incremento: tuple[float, float, float]  # m que crece el retiro por nivel de torre, por categoría
     incentivo_eco: float  # fracción del IA que se suma si el edificio es ecosostenible
+    eco_minimo: float  # superficie mínima del terreno para ese incentivo, m²
     est_mayor_80: float  # plazas por departamento de 80 m² o más
     est_menor_80: float  # plazas por departamento de menos de 80 m² (1 cada 4 o fracción)
     est_visitas: float  # fracción de los estacionamientos de la tipología
@@ -60,6 +62,7 @@ class Norma:
         return cls(
             zona=zona.id,
             ia=n("indice_aprovechamiento"),
+            ia_torre=n("indice_aprovechamiento_torre_aislada"),
             rfo=n("retiro_frontal_obligatorio"),
             lmc=n("linea_maxima_construccion"),
             niveles_basamento=int(n("niveles_basamento")),
@@ -68,6 +71,7 @@ class Norma:
             retiro=(n("retiro_primera_categoria"), n("retiro_segunda_categoria"), n("retiro_tercera_categoria")),
             incremento=(n("incremento_torre_primera"), n("incremento_torre_segunda"), n("incremento_torre_tercera")),
             incentivo_eco=n("incentivo_ecosostenible"),
+            eco_minimo=n("superficie_minima_ecosostenible"),
             est_mayor_80=n("estacionamiento_mayor_80"),
             est_menor_80=n("estacionamiento_menor_80"),
             est_visitas=n("estacionamiento_visitas"),
@@ -127,7 +131,8 @@ class SupuestosCapacidad:
     computable_por_planta: float = 0.85  # parte de cada planta que computa en el IA (art. 414)
     planta_minima_m2: float = 150.0  # una planta más chica que esto no se construye
     categoria_retiro: int = 1  # categoría de las fachadas hacia colindancias (1.ª: dormitorios y estar)
-    ecosostenible: bool = False  # suma el incentivo al IA
+    ecosostenible: bool = False  # suma el incentivo al IA, si el lote llega al mínimo
+    torre_aislada: bool = False  # sin basamento ni apoyos; el retiro frontal queda para accesos y jardines
     niveles_max: int = 60
 
     def __post_init__(self) -> None:
@@ -225,32 +230,34 @@ def normalizar_mezcla(mezcla: Sequence[Tipologia]) -> tuple[Tipologia, ...]:
 def planta(lote: Lote, norma: Norma, sup: SupuestosCapacidad, nivel: int) -> tuple[Parte, float]:
     """Superficie de la planta del nivel ``nivel`` (1 = planta baja). Fórmulas de ``docs/metodo.md`` §22.
 
-    Basamento (niveles 1 a ``niveles_basamento``), con frente retirado ``rfo`` en los niveles 1 y 2 y
-    ``lmc`` desde el 3 (en esquina, también sobre la segunda calle)::
+    Basamento (niveles 1 a ``niveles_basamento``), con frente retirado ``rfo`` en la planta baja y ``lmc``
+    desde el nivel 2 (en esquina, también sobre la segunda calle)::
 
         ancho = frente − (retiro frontal si es esquina);  prof = fondo − retiro frontal
         colindancias = 2 · prof + ancho  (en esquina: prof + ancho)
         planta = ancho · prof − (1 − apoyo) · colindancias · retiro de categoría
 
-    Torre (nivel k = nivel − niveles_basamento, desde 1), retiro r = retiro + incremento · k::
+    Torre (nivel k = nivel − niveles_basamento, desde 1; en la torre aislada no hay basamento y k = nivel),
+    retiro r = retiro + incremento · k::
 
-        ancho = frente − 2 r  (en esquina: frente − lmc − r);  prof = fondo − lmc − r
+        ancho = frente − 2 r  (en esquina: frente − rfo − r);  prof = fondo − rfo − r
         planta = ancho · prof
     """
     frente, fondo = lote.frente, lote.profundidad
     i = sup.categoria_retiro - 1
-    if nivel <= norma.niveles_basamento:
-        frontal = norma.rfo if nivel <= 2 else norma.lmc
+    basamento = 0 if sup.torre_aislada else norma.niveles_basamento
+    if nivel <= basamento:
+        frontal = norma.rfo if nivel == 1 else norma.lmc
         ancho = frente - (frontal if lote.esquina else 0.0)
         prof = fondo - frontal
         if ancho <= 0 or prof <= 0:
             return "basamento", 0.0
         colindancias = prof + ancho if lote.esquina else 2 * prof + ancho
         return "basamento", max(0.0, ancho * prof - (1 - norma.apoyo) * colindancias * norma.retiro[i])
-    k = nivel - norma.niveles_basamento
+    k = nivel - basamento
     r = norma.retiro[i] + norma.incremento[i] * k
-    ancho = frente - (norma.lmc + r if lote.esquina else 2 * r)
-    prof = fondo - norma.lmc - r
+    ancho = frente - (norma.rfo + r if lote.esquina else 2 * r)
+    prof = fondo - norma.rfo - r
     return "torre", ancho * prof if ancho > 0 and prof > 0 else 0.0
 
 
@@ -306,7 +313,9 @@ def capacidad_con_norma(
     """Lo mismo con las reglas numéricas sueltas (los casos de paridad las traen así)."""
     sup = supuestos or SupuestosCapacidad()
     mezcla = normalizar_mezcla(mezcla)
-    objetivo = norma.ia * (1 + (norma.incentivo_eco if sup.ecosostenible else 0.0)) * lote.superficie
+    ia = norma.ia_torre if sup.torre_aislada else norma.ia
+    eco = sup.ecosostenible and lote.superficie >= norma.eco_minimo - EPS
+    objetivo = ia * (1 + (norma.incentivo_eco if eco else 0.0)) * lote.superficie
 
     plantas: list[Planta] = []
     acumulado = 0.0
@@ -348,13 +357,15 @@ def capacidad_con_norma(
         m2_estacionamiento=m2_est,
         m2_construidos=construidos,
         area_uso_colectivo_m2=colectiva,
-        avisos=tuple(_avisos(lote, zona, limitado, construidos, acumulado, m2_est)),
+        avisos=tuple(_avisos(lote, zona, norma, sup, limitado, construidos, acumulado, m2_est)),
     )
 
 
 def _avisos(
     lote: Lote,
     zona: Zona | None,
+    norma: Norma,
+    sup: SupuestosCapacidad,
     limitado: Limite,
     construidos: float,
     computables: float,
@@ -370,6 +381,8 @@ def _avisos(
             regla = zona.reglas.get(clave)
             if regla and regla.estado == "verificado" and valor < regla.numero - EPS:
                 avisos.append(f"{regla.nombre}: {regla.numero:g} {unidad}; el lote tiene {valor:g} {unidad}")
+    if sup.ecosostenible and lote.superficie < norma.eco_minimo - EPS:
+        avisos.append(f"Sin incentivo ecosostenible: pide {norma.eco_minimo:g} m² de terreno")
     if limitado == "retiros":
         avisos.append("Los retiros no dejan llegar al índice de aprovechamiento: la torre se angosta antes")
     elif limitado == "niveles_max":

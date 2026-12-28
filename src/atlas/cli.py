@@ -290,6 +290,7 @@ def _lote(args: argparse.Namespace) -> int:
             eficiencia=args.eficiencia,
             categoria_retiro=args.categoria_retiro,
             ecosostenible=args.ecosostenible,
+            torre_aislada=args.torre_aislada,
         )
         sup_res = residual.SupuestosResidual(
             costo_obra_m2=args.costo_obra,
@@ -481,6 +482,7 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--vendible-computable", type=float, default=0.90, help="m² vendibles / m² computables")
     p.add_argument("--categoria-retiro", type=int, choices=[1, 2, 3], default=1)
     p.add_argument("--ecosostenible", action="store_true", help="suma el incentivo ecosostenible al IA")
+    p.add_argument("--torre-aislada", action="store_true", help="torre sin basamento ni apoyos (otro índice)")
     p.add_argument("--normativa", type=Path, default=Path("config/normativa"))
     p.set_defaults(funcion=_lote)
 
