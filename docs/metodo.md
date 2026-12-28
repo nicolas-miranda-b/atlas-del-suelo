@@ -539,7 +539,14 @@ cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-d
   `entrega_reprogramada` (la entrega cambió respecto del `atlas.json` anterior, `--anterior`; un
   ejemplo nunca sirve de anterior).
 - `calidad`: unidades sin proyecto, sin dormitorios y sin etapa, proyectos con entrega, coordenadas
-  sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
+  sospechosas, y además (agregadas al contrato) unidades con ficha, saltos absurdos excluidos, y unidades y
+  proyectos descartados por un valor fuera de rango.
+
+**Un dato imposible no frena la exportación.** Una unidad o un proyecto con un número fuera del contrato
+(por ejemplo 37 dormitorios: un edificio entero publicado como departamento) se descarta, se cuenta en
+`calidad` (`unidades_fuera_de_rango`, `proyectos_fuera_de_rango`) y sale en el resumen. Solo vale para
+valores fuera de rango: si falta una clave o cambia un tipo, la exportación falla, porque es un error del
+código. El descarte es solo de esas dos listas: la oferta por corredor sale de la base.
 
 `--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
 (inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin
