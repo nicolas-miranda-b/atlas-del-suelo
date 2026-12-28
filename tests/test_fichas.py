@@ -258,3 +258,57 @@ def test_una_coordenada_buena_fuera_de_los_poligonos_no_cae_por_la_etiqueta(tmp_
     )
     lista = fichas.pendientes(escenario.datos, escenario.privado, _lista(escenario))
     assert [p.id_aviso for p in lista] == ["2", "3", "4"]
+
+
+FIRMADA = (
+    "Departamento con terraza\r\n"
+    "Lo muestra Persona Inventada todos los días\r\n"
+    "Persona Inventada | Century 21 Ejemplo\r\n"
+    "Telf.70000001 IG @persona.inventada"
+)
+
+
+def test_el_nombre_del_asesor_que_trae_la_respuesta_no_queda_en_la_descripcion() -> None:
+    ficha = fichas.sanear_ficha(_cuerpo("1", FIRMADA), "1", HOY)
+    assert ficha.descripcion == "Departamento con terraza\nLo muestra todos los días\nTelf. IG"
+    assert ficha.con_asesor is True
+    assert "con_asesor" not in ficha.a_dict()
+
+
+def test_se_cuentan_las_respuestas_sin_nombre_del_asesor(tmp_path: Path, hacer_cliente: HacerCliente) -> None:
+    cuerpo = _cuerpo("1")
+    assert fichas.asesor_de(cuerpo).pila == {"persona"}
+    # La oficina no es una persona: su nombre no se busca en el texto.
+    assert "oficina" not in fichas.asesor_de(cuerpo).pila | fichas.asesor_de(cuerpo).apellidos
+    del cuerpo["asesor"]
+    for clave in ("usname", "apellidoP"):
+        del cuerpo["entity"][clave]
+    assert fichas.sanear_ficha(cuerpo, "1", HOY).con_asesor is False
+
+    escenario = _escenario(tmp_path)
+    with hacer_cliente(PortalFalso(), min_intervalo=3.0) as cliente:
+        resumen = fichas.correr(escenario.datos, escenario.privado, cliente, _lista(escenario), fecha=HOY)
+    assert resumen.sin_asesor == 0
+    assert "sin el nombre del asesor" in fichas.resumen_markdown(resumen)
+
+
+def test_resanear_limpia_lo_guardado_solo_con_escribir(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ruta = fichas.ruta_fichas(tmp_path, HOY)
+    limpia = fichas.Ficha(id_aviso="2", fecha=HOY, descripcion="Edificio Ficticio Uno", piso=3)
+    firmada = "Con terraza\nPersona Inventada | Century 21 Ejemplo"
+    fichas.escribir_dia(ruta, [fichas.Ficha(id_aviso="1", fecha=HOY, descripcion=firmada, piso=7), limpia])
+    antes = ruta.read_bytes()
+
+    assert cli.main(["resanear-fichas", "--privado", str(tmp_path)]) == 0
+    texto = capsys.readouterr().out
+    assert "1 fichas de 1 avisos" in texto
+    assert "Inventada" not in texto
+    assert ruta.read_bytes() == antes  # sin --escribir solo cuenta
+
+    assert cli.main(["resanear-fichas", "--privado", str(tmp_path), "--escribir"]) == 0
+    assert fichas.leer_dia(ruta) == [
+        fichas.Ficha(id_aviso="1", fecha=HOY, descripcion="Con terraza", piso=7),
+        limpia,
+    ]
+    assert fichas.resanear(tmp_path).cambiadas == 0
+    assert cli.main(["resanear-fichas", "--privado", str(tmp_path / "nada")]) == 2

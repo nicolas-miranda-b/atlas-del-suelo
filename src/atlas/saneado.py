@@ -7,7 +7,8 @@ Reglas:
   (``campos_descartados`` de la corrida): avisa que el portal cambió de forma;
 * un campo de la lista que debía ser un valor simple y llega como objeto o lista se
   descarta y se cuenta como ``campo (forma)``: un objeto nuevo no se cuela por un nombre viejo;
-* en los textos libres se quitan teléfonos y correos (``sin_contactos``).
+* en los textos libres se quitan teléfonos, correos y usuarios de redes (``sin_contactos``). Los nombres
+  de personas de las descripciones se quitan aparte (:mod:`atlas.firmas`).
 """
 
 from __future__ import annotations
@@ -25,16 +26,41 @@ _CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Siete dígitos o más, con a lo sumo dos separadores (espacio, guion o paréntesis) entre dígito y dígito.
 # No toca números con punto o coma de miles ni decimales (precios como «1.250.000»), ni fechas con barras.
 _TELEFONO = re.compile(r"(?<![\w.,/])\+?\(?\d(?:[\s()\-]{0,2}\d){6,}(?!\w|[.,/]\d)")
-_ENLACE_WHATSAPP = re.compile(r"(?:https?://)?(?:wa\.me|api\.whatsapp\.com)/\S*", re.IGNORECASE)
+# Un celular de Bolivia (8 dígitos que empiezan en 6 o 7, con o sin 591) escrito de corrido, aunque esté
+# pegado a una palabra o a una barra («Telf.70000001», «70000001/70000002»). No toca los decimales de una
+# coordenada («-17.70000001»).
+_CELULAR = re.compile(r"(?<!\d)(?<!\d[.,])(?:\+?591)?[67]\d{7}(?![.,]?\d)")
+# El mismo celular partido con puntos o barras («700.00.001», «7000/0001»): con 8 dígitos y esas particiones
+# no es un precio (que va de a tres: «70.000.001») ni una fecha (que empieza por el día o el año).
+_CELULAR_PARTIDO = re.compile(
+    r"(?<![\d.,/])(?:\+?591[\s.\-]?)?[67](?:\d{2}[./\-]\d{5}|\d{2}[./\-]\d{2}[./\-]\d{3}|\d{2}[./\-]\d{3}[./\-]\d{2}"
+    r"|\d{3}[./\-]\d{4}|\d[./\-]\d{2}[./\-]\d{2}[./\-]\d{2})(?![.,/]?\d)"
+)
+# Fijos separados por barras («3000001/3000002»).
+_FIJOS_CON_BARRA = re.compile(r"(?<![\d.,/])[2-4]\d{6}(?:\s*/\s*[2-7]\d{6,7})+(?!\d)")
+# Después de «telf.», «cel:»... cualquier número de 7 a 12 dígitos, separado como sea.
+_TELEFONO_ANUNCIADO = re.compile(
+    r"\b((?:tel[eé]fonos?|telfs?|tels?|tlf|celular(?:es)?|cels?|m[oó]vil(?:es)?|whats?app|wsp|wpp|fono)[\s.:#°º\-]*)"
+    r"\+?\(?\d(?:[\s()./\-]{0,2}\d){6,11}(?!\d)",
+    re.IGNORECASE,
+)
+_ENLACE_WHATSAPP = re.compile(r"(?:https?://)?(?:wa\.me|wa\.link|api\.whatsapp\.com)/\S*", re.IGNORECASE)
+_ENLACE_DE_REDES = re.compile(
+    r"(?:https?://)?(?:\w+\.)?(?:facebook|instagram|tiktok|linkedin|fb|t)\.(?:com|me)/\S*", re.IGNORECASE
+)
+# «@usuario»; el correo ya se quitó antes. «2 @ 100» no es un usuario.
+_USUARIO = re.compile(r"(?<!\w)@[^\W\d][\w.]{2,}")
 
 _SIMPLES = (str, int, float, bool)
 
 
 def sin_contactos(texto: str) -> str:
-    """Quita correos, teléfonos y enlaces de WhatsApp de un texto libre, y normaliza los espacios."""
-    texto = _ENLACE_WHATSAPP.sub(" ", texto)
-    texto = _CORREO.sub(" ", texto)
-    texto = _TELEFONO.sub(" ", texto)
+    """Quita correos, teléfonos y usuarios o enlaces de redes de un texto libre, y normaliza los espacios."""
+    for patron in (_ENLACE_WHATSAPP, _ENLACE_DE_REDES, _CORREO, _USUARIO):
+        texto = patron.sub(" ", texto)
+    texto = _TELEFONO_ANUNCIADO.sub(r"\1", texto)
+    for patron in (_FIJOS_CON_BARRA, _CELULAR_PARTIDO, _CELULAR, _TELEFONO):
+        texto = patron.sub(" ", texto)
     return " ".join(texto.split())
 
 

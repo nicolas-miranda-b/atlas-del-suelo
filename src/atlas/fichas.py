@@ -13,8 +13,11 @@ desafío (ver ``docs/metodo.md`` §19):
   la oficina (nombre, teléfono, correo, WhatsApp, foto). ``amenities`` trae las amenidades marcadas.
 
 Lo que se guarda pasa por una **lista blanca** (:data:`CAMPOS_ENTIDAD`, :data:`AMENIDADES`): nada del
-asesor, de la oficina ni las fotos. La descripción se guarda sin teléfonos, correos ni enlaces, y solo
-en la capa privada (el repo del crudo): ``fichas/portal=c21/fecha=AAAA-MM-DD/fichas.jsonl.zst``.
+asesor, de la oficina ni las fotos. La descripción se guarda sin teléfonos, correos, enlaces ni usuarios
+de redes, y sin el nombre del asesor ni su firma (:mod:`atlas.firmas`: el nombre que trae la respuesta se
+usa en memoria para borrarlo y no se guarda). Va solo en la capa privada (el repo del crudo):
+``fichas/portal=c21/fecha=AAAA-MM-DD/fichas.jsonl.zst``. ``atlas resanear-fichas`` pasa las mismas reglas
+por lo ya guardado.
 
 **Qué fichas se piden.** Solo de avisos de venta de departamento o casa en condominio, activos en el
 último día capturado, dentro de un corredor de ``config/corredores.geojson``, y **nuevos o con cambio de
@@ -28,7 +31,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -38,6 +41,7 @@ import pyarrow.parquet as pq
 
 from atlas import almacen, c21, corredores, encabezados
 from atlas.errores import Bloqueada, ErrorFuente, FormaCambiada
+from atlas.firmas import Persona, quitar_nombres
 from atlas.http import ClienteEducado
 from atlas.robots import VerificadorRobots
 from atlas.saneado import sin_contactos
@@ -116,12 +120,42 @@ def url_ficha(url_aviso: str) -> str:
 # ---- Saneado de una ficha ----------------------------------------------------------- #
 
 
-def descripcion_saneada(texto: Any) -> str | None:
-    """Descripción sin teléfonos, correos ni enlaces; una línea por renglón, sin renglones vacíos."""
+#: Claves de la respuesta con el nombre del asesor; las de la oficina o del inmueble no.
+_CLAVE_PILA = re.compile(r"^(?:usname|(?:primer|segundo)?nombres?)$", re.IGNORECASE)
+_CLAVE_APELLIDO = re.compile(r"^apellido", re.IGNORECASE)
+_CLAVE_COMPLETO = re.compile(r"^(?:asesornombre|nombreasesor|nombrecompleto)$", re.IGNORECASE)
+
+
+def asesor_de(cuerpo: Mapping[str, Any]) -> Persona:
+    """El nombre del asesor que trae la respuesta, solo para borrarlo del texto: nunca se guarda ni se imprime."""
+    pila: list[str] = []
+    apellidos: list[str] = []
+    completos: list[str] = []
+    entidad = cuerpo.get("entity")
+    for objeto, es_asesor in ((entidad, False), (cuerpo.get("asesor"), True)):
+        if not isinstance(objeto, Mapping):
+            continue
+        for clave, valor in objeto.items():
+            if not isinstance(valor, str):
+                continue
+            if _CLAVE_APELLIDO.match(clave):
+                apellidos.append(valor)
+            elif clave.lower() == "usname":
+                pila.append(valor)
+            elif _CLAVE_COMPLETO.match(clave) or (es_asesor and _CLAVE_PILA.match(clave)):
+                completos.append(valor)
+    return Persona.de_textos(pila, apellidos, completos)
+
+
+def descripcion_saneada(texto: Any, asesor: Persona | None = None) -> str | None:
+    """Descripción sin contactos, enlaces, el nombre del asesor ni firmas; sin renglones vacíos."""
     if not isinstance(texto, str):
         return None
-    lineas = [sin_contactos(_ENLACE.sub(" ", linea)) for linea in texto.splitlines()]
-    limpio = "\n".join(linea for linea in lineas if linea)
+    originales = [" ".join(linea.split()) for linea in texto.splitlines()]
+    originales = [linea for linea in originales if linea]
+    lineas = [sin_contactos(_ENLACE.sub(" ", linea)) for linea in originales]
+    habia_contacto = [antes != ahora for antes, ahora in zip(originales, lineas, strict=True)]
+    limpio = "\n".join(linea for linea in quitar_nombres(lineas, asesor, habia_contacto) if linea)
     return limpio[:LARGO_MAXIMO] or None
 
 
@@ -158,6 +192,8 @@ class Ficha:
     estacionamientos: int | None = None
     id_desarrollo: str | None = None
     amenidades: list[str] = field(default_factory=list)
+    #: Si la respuesta decía quién es el asesor (para contarlo; no se guarda).
+    con_asesor: bool = field(default=True, compare=False)
 
     def a_dict(self) -> dict[str, Any]:
         return {
@@ -199,12 +235,13 @@ def sanear_ficha(cuerpo: Mapping[str, Any], id_aviso: str, fecha: date) -> Ficha
     if str(entidad["id"]) != id_aviso:
         raise FormaCambiada(f"la ficha pedida para {id_aviso} trae otro aviso")
     amenidades = cuerpo.get("amenities")
+    asesor = asesor_de(cuerpo)
     marcadas = sorted(a for a in amenidades if a in AMENIDADES) if isinstance(amenidades, Mapping) else []
     return Ficha(
         id_aviso=id_aviso,
         fecha=fecha,
         estado_portal=_palabra(entidad.get("status")),
-        descripcion=descripcion_saneada(entidad.get("descripcion")),
+        descripcion=descripcion_saneada(entidad.get("descripcion"), asesor),
         anio_construccion=_entero(entidad.get("edad"), 1900, 2045),
         piso=_entero(entidad.get("pisoEnQueSeEncuentra"), 0, 80),
         pisos_edificio=_entero(entidad.get("nivelesConstruidos"), 1, 80),
@@ -212,6 +249,7 @@ def sanear_ficha(cuerpo: Mapping[str, Any], id_aviso: str, fecha: date) -> Ficha
         estacionamientos=_entero(entidad.get("estacionamientos"), 0, 30),
         id_desarrollo=_palabra(entidad.get("idDesarrollo")),
         amenidades=marcadas,
+        con_asesor=bool(asesor),
     )
 
 
@@ -255,6 +293,53 @@ def ultimas_fichas(privado: Path, portal: str = PORTAL) -> dict[str, Ficha]:
         for ficha in leer_dia(ruta):
             ultimas[ficha.id_aviso] = ficha
     return ultimas
+
+
+@dataclass
+class ResumenResaneado:
+    """Conteos de :func:`resanear` (lo único que se imprime)."""
+
+    archivos: int = 0
+    fichas: int = 0
+    cambiadas: int = 0
+    avisos: set[str] = field(default_factory=set)
+    archivos_cambiados: int = 0
+    escrito: bool = False
+
+
+def resanear(privado: Path, *, escribir: bool = False, portal: str = PORTAL) -> ResumenResaneado:
+    """Vuelve a sanear las descripciones ya guardadas con las reglas de hoy.
+
+    Sin ``escribir`` solo cuenta. El nombre del asesor no está en lo guardado: aquí solo se quitan las
+    firmas por su forma. Reescribe los archivos del clon, no la historia de git.
+    """
+    resumen = ResumenResaneado(escrito=escribir)
+    for ruta in sorted((privado / "fichas" / f"portal={portal}").glob("fecha=*/fichas.jsonl.zst")):
+        nuevas, cambiadas = [], 0
+        for ficha in leer_dia(ruta):
+            limpia = replace(ficha, descripcion=descripcion_saneada(ficha.descripcion))
+            if limpia != ficha:
+                cambiadas += 1
+                resumen.avisos.add(ficha.id_aviso)
+            nuevas.append(limpia)
+        resumen.archivos += 1
+        resumen.fichas += len(nuevas)
+        resumen.cambiadas += cambiadas
+        resumen.archivos_cambiados += bool(cambiadas)
+        if escribir and cambiadas:
+            escribir_dia(ruta, nuevas)
+    return resumen
+
+
+def resumen_resaneado(resumen: ResumenResaneado) -> str:
+    """Resumen de :func:`resanear` para la consola: solo conteos."""
+    hecho = "reescritos" if resumen.escrito else "por reescribir (falta --escribir)"
+    return (
+        "### Fichas guardadas, saneadas de nuevo\n\n"
+        f"- Fichas: {resumen.fichas} en {resumen.archivos} archivos\n"
+        f"- Con algo para quitar: {resumen.cambiadas} fichas de {len(resumen.avisos)} avisos\n"
+        f"- Archivos {hecho}: {resumen.archivos_cambiados}\n"
+    )
 
 
 # ---- Qué fichas pedir ------------------------------------------------------------------ #
@@ -395,6 +480,8 @@ class ResumenFichas:
     pedidas: int = 0
     guardadas: int = 0
     con_descripcion: int = 0
+    #: Respuestas donde no se encontró el nombre del asesor: si crece, C21 cambió los campos.
+    sin_asesor: int = 0
     no_encontradas: int = 0
     errores: int = 0
     pedidos_http: int = 0
@@ -450,6 +537,7 @@ def correr(
             del_dia[ficha.id_aviso] = ficha
             resumen.guardadas += 1
             resumen.con_descripcion += ficha.descripcion is not None
+            resumen.sin_asesor += not ficha.con_asesor
     except Bloqueada as exc:
         resumen.estado, resumen.motivo = "bloqueada", exc.motivo
     except ErrorFuente as exc:
@@ -472,6 +560,7 @@ def resumen_markdown(resumen: ResumenFichas) -> str:
         f"- Tope del día: {resumen.tope}; ya leídas hoy antes de esta corrida: {resumen.ya_hoy}",
         f"- Pedidas: {resumen.pedidas}; guardadas: {resumen.guardadas} ({resumen.con_descripcion} con descripción); "
         f"ya no están: {resumen.no_encontradas}; errores: {resumen.errores}; pedidos HTTP: {resumen.pedidos_http}",
+        f"- Respuestas sin el nombre del asesor (solo se quitó la firma por su forma): {resumen.sin_asesor}",
         f"- Quedan para otro día: {resumen.restantes}",
         f"- Estado: {resumen.estado}" + (f" ({resumen.motivo})" if resumen.motivo else ""),
     ]

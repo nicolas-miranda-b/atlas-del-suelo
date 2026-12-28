@@ -63,8 +63,11 @@ otro campo descartado se cuenta en `campos_descartados` de la corrida, con su ru
 valor simple y llega como objeto se descarta y se cuenta como `campo (forma)`.
 
 En los textos libres (`encabezado`, `calle`, `colonia`, `nombreAfiliado`) se quitan correos, enlaces
-de WhatsApp y secuencias de 7 o más dígitos (con espacios, guiones o paréntesis). No se tocan los
-números con punto o coma de miles (`1.250.000`). Un precio escrito sin separadores en el título se
+de WhatsApp y de redes, usuarios (`@usuario`) y secuencias de 7 o más dígitos (con espacios, guiones o
+paréntesis). También los celulares pegados a una palabra o a una barra (`Telf.70000001/70000002`) o
+partidos con puntos o barras (`700.00.001`), y cualquier número de 7 a 12 dígitos después de «telf.»,
+«cel.» o «WhatsApp». No se tocan los números con punto o coma de miles (`1.250.000`) ni las fechas con
+barras. Un precio escrito sin separadores en el título se
 perdería del texto; el precio del aviso sigue en su campo.
 
 Las marcas `ocultarPrecioInternet`, `ocultarCalleInternet` y `ocultarNumeroInternet` se guardan
@@ -467,11 +470,22 @@ Lo que **se supone**: que la ficha de un aviso retirado responde igual que la de
 que se cuenta como «ya no está»), y que `nivelesConstruidos` son los pisos del edificio.
 
 **Qué se guarda.** Lista blanca (`CAMPOS_ENTIDAD`, `AMENIDADES`): id, fecha, estado del aviso en el
-portal, la descripción sin teléfonos, correos ni enlaces (una línea por renglón, hasta 4.000
-caracteres), año de construcción, piso, niveles del edificio, ascensores, estacionamientos, id de
+portal, la descripción sin teléfonos, correos, enlaces, nombre del asesor ni firmas (una línea por
+renglón, hasta 4.000 caracteres), año de construcción, piso, niveles del edificio, ascensores, estacionamientos, id de
 desarrollo y amenidades. Nada del asesor ni de la oficina, ni fotos ni planos. Va a la **capa
 privada**, en el repo del crudo: `fichas/portal=c21/fecha=AAAA-MM-DD/fichas.jsonl.zst`. `atlas fichas`
 se niega a escribirla dentro de la carpeta de datos.
+
+**Nombres en la descripción** (`firmas.py`). Muchas descripciones terminan con la firma del asesor. Al leer
+la ficha: (1) el nombre que trae la propia respuesta se borra del texto, en memoria, y no se guarda; (2) se
+quitan las firmas por su forma: rol y nombre («Asesora …»), nombre y marca («… | Century 21»), «informes
+con …», y un renglón que es solo un nombre junto a la firma, al contacto o a un teléfono. Un nombre después
+de «calle», «avenida», «edificio», «barrio»... es un lugar y queda. El resumen cuenta las respuestas donde
+no se encontró el nombre del asesor: si ese número crece, C21 cambió los campos. Límite: un nombre suelto en
+medio de una frase que no sea el del asesor puede quedar.
+
+`atlas resanear-fichas --privado <crudo>` pasa la misma regla por fichas ya guardadas: cuenta y, con
+`--escribir`, reescribe los archivos. Ahí solo vale la forma de la firma, porque el nombre no se guardó.
 
 **Qué fichas se piden.** Avisos de venta de departamento o casa en condominio, vistos en el último día
 capturado, dentro de un corredor (con la misma regla de coordenada útil que las derivadas, §11 y §15) y

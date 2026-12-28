@@ -1,5 +1,5 @@
 """Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
-``fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web`` y ``lote``.
+``fichas``, ``resanear-fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web`` y ``lote``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
 ``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
@@ -141,6 +141,14 @@ def _fichas(args: argparse.Namespace) -> int:
     print(texto)
     _al_resumen_del_job(texto)
     return fichas.CODIGO_SALIDA[resumen.estado]
+
+
+def _resanear_fichas(args: argparse.Namespace) -> int:
+    if not (args.privado / "fichas").is_dir():
+        print(f"{args.privado}: no tiene la carpeta fichas/", file=sys.stderr)
+        return 2
+    print(fichas.resumen_resaneado(fichas.resanear(args.privado, escribir=args.escribir)))
+    return 0
 
 
 def _derivar(args: argparse.Namespace) -> int:
@@ -395,6 +403,13 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--pausa", type=float, default=fichas.PAUSA_MINIMA, help="segundos entre pedidos (mínimo 3)")
     p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION)
     p.set_defaults(funcion=_fichas)
+
+    p = sub.add_parser(
+        "resanear-fichas", help="quita firmas y contactos de las fichas ya guardadas; sin --escribir solo cuenta"
+    )
+    p.add_argument("--privado", required=True, type=Path, help="clon del repo del crudo (con fichas/)")
+    p.add_argument("--escribir", action="store_true", help="reescribe los archivos (no la historia de git)")
+    p.set_defaults(funcion=_resanear_fichas)
 
     p = sub.add_parser("derivar", help="recalcula las derivadas (avisos, proyectos, oferta) en un datos.duckdb")
     p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")

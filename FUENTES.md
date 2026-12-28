@@ -38,9 +38,12 @@ cambia de User-Agent, no se rotan IPs ni se usan navegadores para resolver desaf
 | Se lee | Qué se guarda | Qué no se guarda nunca |
 |---|---|---|
 | **Listado** (una vez por día, todo el país, venta y alquiler) | Por lista blanca: precio pedido y moneda, operación, tipo, m², dormitorios, baños, estacionamientos, departamento, municipio y zona, coordenada y calle (solo en privado), fechas de alta y de modificación, estado, oficina que publica (persona jurídica), enlace a la ficha, título (solo en privado) y las marcas de precio o calle ocultos | Nombre, teléfono, correo, WhatsApp, foto o id del asesor; fotos (solo cuántas tiene); cualquier campo nuevo que el portal agregue (se descarta y se cuenta) |
-| **Ficha** (solo avisos de departamento o casa en condominio en venta, nuevos o cambiados, dentro de un corredor estudiado; hasta 150 por día) | Por lista blanca: la descripción sin teléfonos, correos ni enlaces (solo en privado), el año de construcción, el piso, los niveles del edificio, los ascensores y las amenidades marcadas | Todo lo del asesor y de la oficina que la ficha trae (nombre, teléfonos, correos, WhatsApp, foto, dirección de la oficina), las fotos y los planos |
+| **Ficha** (solo avisos de departamento o casa en condominio en venta, nuevos o cambiados, dentro de un corredor estudiado; hasta 150 por día) | Por lista blanca: la descripción sin teléfonos, correos, enlaces ni firmas (solo en privado), el año de construcción, el piso, los niveles del edificio, los ascensores y las amenidades marcadas | Todo lo del asesor y de la oficina que la ficha trae (nombre, teléfonos, correos, WhatsApp, foto, dirección de la oficina), las fotos y los planos |
 
-Los teléfonos y correos escritos dentro de un texto libre (título o descripción) se borran al leer.
+Los teléfonos, correos y usuarios de redes escritos dentro de un texto libre (título o descripción) se
+borran al leer. En la descripción también se borran el nombre del asesor (el que trae la respuesta, usado
+solo en memoria) y las firmas; un nombre suelto en medio de una frase, que no sea el del asesor, puede
+quedar (`docs/metodo.md` §19).
 
 ### RE/MAX Bolivia
 

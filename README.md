@@ -107,7 +107,7 @@ segmento y rango de m²). Cifras con menos de 5 avisos, ocultas.
 |---|---|
 | Precio pedido y moneda, tipo de operación y de inmueble, m², dormitorios, baños, estacionamientos | Nombre, teléfono, correo, WhatsApp, foto o id del asesor |
 | Departamento, municipio, zona; calle y coordenada (solo en privado) | Fotos (solo se guarda cuántas tiene el aviso) |
-| Fechas de alta y de modificación, estado del aviso | Teléfonos o correos escritos dentro del título o la descripción: se borran al leer |
+| Fechas de alta y de modificación, estado del aviso | Teléfonos, correos o usuarios de redes escritos dentro del título o la descripción, y el nombre o la firma del asesor en la descripción: se borran al leer |
 | Descripción de la ficha, año de construcción, pisos y amenidades (la descripción, solo en privado) | Lo del asesor y la oficina que trae la ficha |
 | Oficina que publica (persona jurídica) y enlace a la ficha original | Cualquier campo nuevo que el portal agregue: se descarta y se cuenta |
 | Las marcas del portal de precio o calle ocultos, para respetarlas al publicar | |

@@ -15,7 +15,9 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 3. **Nada personal.** Nunca se guardan nombre, teléfono, correo, WhatsApp, foto ni id de asesores.
    En RE/MAX tampoco el código MLS como campo aparte (lleva el código interno del asesor); el slug sí
    se guarda, porque es el enlace público a la ficha (decisión del 5-dic-2026).
-   Los teléfonos y correos dentro de textos libres se quitan al leer (`sin_contactos`).
+   Los teléfonos, correos y usuarios de redes dentro de textos libres se quitan al leer (`sin_contactos`);
+   de la descripción de una ficha se quitan además el nombre del asesor, que se toma de la respuesta solo en
+   memoria, y las firmas (`src/atlas/firmas.py`).
 4. **Nunca imprimir el crudo.** Ni en logs, ni en el resumen del job, ni como artefacto de Actions,
    ni en un issue. Se imprimen conteos, códigos HTTP y cabeceras (`server`, `cf-ray`, `content-type`).
 5. **Fixtures sintéticos.** Ninguna respuesta real de un portal va a `tests/` ni a un commit. Los
@@ -68,7 +70,8 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 
 ## Comandos
 
-`humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas` (solo con el extra base),
+`humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas`, `resanear-fichas` (solo con el
+extra base),
 `derivar`, `corredores-borrador`, `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
 del piloto) y `cobertura` (con el extra `derivar`), y `lote` (con el extra `lote`). Ver el README.
 
