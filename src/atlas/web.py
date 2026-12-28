@@ -251,6 +251,7 @@ class SupuestosCapacidadWeb(_Modelo):
     planta_minima_m2: float
     categoria_retiro: int = Field(ge=1, le=3)
     ecosostenible: bool
+    torre_aislada: bool
     niveles_max: int = Field(ge=1)
 
 
@@ -342,6 +343,7 @@ class NormaWeb(_Modelo):
 
     zona: str
     ia: float
+    ia_torre: float
     rfo: float
     lmc: float
     niveles_basamento: int
@@ -350,6 +352,7 @@ class NormaWeb(_Modelo):
     retiro: list[float] = Field(min_length=3, max_length=3)
     incremento: list[float] = Field(min_length=3, max_length=3)
     incentivo_eco: float
+    eco_minimo: float
     est_mayor_80: float
     est_menor_80: float
     est_visitas: float

@@ -31,7 +31,7 @@ def test_el_ejemplo_trae_las_cuatro_claves_y_valida() -> None:
     assert [z["zona"] for z in EJEMPLO["normativa"]] == ["f1-segundo-anillo", "f3-cristo-redentor"]
     assert len(EJEMPLO["lotes_ejemplo"]) == 4
     tipos = [c["tipo"] for c in EJEMPLO["casos_paridad"]]
-    assert (tipos.count("capacidad"), tipos.count("precio_maximo")) == (10, 8)
+    assert (tipos.count("capacidad"), tipos.count("precio_maximo")) == (13, 8)
     dependencias = {d["nombre"]: d["commit"] for d in EJEMPLO["lote_supuestos"]["dependencias"]}
     assert dependencias == {
         "factibilidad-inmobiliaria": residual.COMMIT_FACTIBILIDAD,
@@ -66,7 +66,11 @@ def test_caso_de_precio_maximo_se_recalcula_con_factibilidad(caso: dict[str, Any
 def test_los_casos_cubren_esquina_eco_retiros_y_escenarios() -> None:
     capacidad = [c for c in EJEMPLO["casos_paridad"] if c["tipo"] == "capacidad"]
     assert any(c["lote"]["esquina"] for c in capacidad)
-    assert any(c["supuestos"]["ecosostenible"] for c in capacidad)
+    assert {c["lote"]["superficie"] >= 720 for c in capacidad if c["supuestos"]["ecosostenible"]} == {True, False}
+    assert {c["zona"] for c in capacidad if c["supuestos"]["torre_aislada"]} == {
+        "f1-segundo-anillo",
+        "f3-cristo-redentor",
+    }
     assert {c["salida"]["limitado_por"] for c in capacidad} == {"indice", "retiros", "niveles_max"}
     assert any(c["salida"]["niveles_torre"] == 0 for c in capacidad)
     descripciones = " ".join(c["descripcion"] for c in EJEMPLO["casos_paridad"] if c["tipo"] == "precio_maximo")
@@ -97,7 +101,7 @@ def test_la_normativa_del_json_cita_y_avisa() -> None:
         for regla in zona["reglas"]:
             if regla["estado"] == "verificado":
                 assert regla["cita"]
-                assert "art. " in regla["cita"]
+                assert "art. " in regla["cita"] or "disposición transitoria" in regla["cita"]
                 assert regla["url"].startswith("https://www.gmsantacruz.gob.bo/pdf/")
     assert normativa.AVISO in EJEMPLO["lote_supuestos"]["aviso"]
 
@@ -127,6 +131,17 @@ def test_cli_lote_imprime_la_ficha(capsys: pytest.CaptureFixture[str]) -> None:
     assert "Familiar" in texto
 
 
+def test_cli_lote_con_torre_aislada(capsys: pytest.CaptureFixture[str]) -> None:
+    base = ["lote", "--zona", "f3-cristo-redentor", "--superficie", "2000", "--frente", "40", "--precio-m2"]
+    base += ["1:1650,2:1600,3:1550", "--normativa", str(RAIZ / "config" / "normativa")]
+    assert cli.main(base) == 0
+    assert "con basamento apoyado" in capsys.readouterr().out
+    assert cli.main([*base, "--torre-aislada"]) == 0
+    texto = capsys.readouterr().out
+    assert "torre aislada, sin basamento" in texto
+    assert "(0 + " in texto  # pisos: ninguno de basamento
+
+
 def test_cli_lote_con_precios_a_mano_y_errores(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     base = ["--normativa", str(RAIZ / "config" / "normativa"), "--atlas-json", str(tmp_path / "no-hay.json")]
     argumentos = ["lote", "--zona", "f3-cristo-redentor", "--superficie", "1000", "--frente", "25", "--esquina"]
@@ -146,7 +161,7 @@ def test_cli_exportar_web_ejemplo_con_normativa(tmp_path: Path, capsys: pytest.C
     salida = tmp_path / "atlas.json"
     argumentos = ["exportar-web", "--ejemplo", "--salida", str(salida), "--config", str(RAIZ / "config")]
     assert cli.main(argumentos) == 0
-    assert "Lote: normativa de 2 zonas, 4 lotes hipotéticos, 18 casos de paridad" in capsys.readouterr().out
+    assert "Lote: normativa de 2 zonas, 4 lotes hipotéticos, 21 casos de paridad" in capsys.readouterr().out
     assert json.loads(salida.read_text(encoding="utf-8")) == EJEMPLO
     assert cli.main([*argumentos, "--sin-lote"]) == 0
     assert json.loads(salida.read_text(encoding="utf-8")).get("normativa") is None

@@ -1177,6 +1177,10 @@
           "title": "Apoyo",
           "type": "number"
         },
+        "eco_minimo": {
+          "title": "Eco Minimo",
+          "type": "number"
+        },
         "est_mayor_80": {
           "title": "Est Mayor 80",
           "type": "number"
@@ -1191,6 +1195,10 @@
         },
         "ia": {
           "title": "Ia",
+          "type": "number"
+        },
+        "ia_torre": {
+          "title": "Ia Torre",
           "type": "number"
         },
         "incentivo_eco": {
@@ -1243,6 +1251,7 @@
       "required": [
         "zona",
         "ia",
+        "ia_torre",
         "rfo",
         "lmc",
         "niveles_basamento",
@@ -1251,6 +1260,7 @@
         "retiro",
         "incremento",
         "incentivo_eco",
+        "eco_minimo",
         "est_mayor_80",
         "est_menor_80",
         "est_visitas",
@@ -1977,6 +1987,10 @@
           "title": "Planta Minima M2",
           "type": "number"
         },
+        "torre_aislada": {
+          "title": "Torre Aislada",
+          "type": "boolean"
+        },
         "vendible_computable": {
           "title": "Vendible Computable",
           "type": "number"
@@ -1989,6 +2003,7 @@
         "planta_minima_m2",
         "categoria_retiro",
         "ecosostenible",
+        "torre_aislada",
         "niveles_max"
       ],
       "title": "SupuestosCapacidadWeb",

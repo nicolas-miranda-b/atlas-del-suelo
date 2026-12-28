@@ -36,10 +36,25 @@ def test_toda_regla_verificada_cita_articulo_pagina_y_fecha() -> None:
                 assert regla.valor is not None, clave
                 assert regla.verificado_el is not None, clave
                 assert regla.fuentes, clave
-                assert "art. " in zona.cita(clave)
+                assert "art. " in zona.cita(clave) or "disposición transitoria" in zona.cita(clave)
                 assert "p. " in zona.cita(clave)
             url = zona.url(clave)
             assert url is None or url.startswith("https://www.gmsantacruz.gob.bo/pdf/")
+
+
+def test_los_topes_son_los_de_la_ley_1933() -> None:
+    """Contra el cuadro del art. 413 de la ley (p. 21) y el del art. 410 (p. 20), leídos dos veces."""
+    zonas = normativa.cargar(CARPETA)
+    for zona, apoyado, aislada in (("f1-segundo-anillo", 8, 10), ("f3-cristo-redentor", 10, 12)):
+        z = zonas[zona]
+        assert z.numero("indice_aprovechamiento") == apoyado
+        assert z.numero("indice_aprovechamiento_torre_aislada") == aislada
+        assert z.numero("niveles_basamento") == 5
+        for clave in ("indice_aprovechamiento", "niveles_basamento", "retiro_frontal_obligatorio"):
+            assert z.cita(clave).startswith("Ley 1933, art. ")
+        # El cuadro viejo del Tomo III ya no se cita para ninguna regla de la faja.
+        assert not any("CUO Tomo III, art. 43" in z.cita(c) for c in z.reglas)
+    assert "retiro_reducido_basamento" in zonas["f1-segundo-anillo"].por_verificar()
 
 
 def test_lo_que_no_tiene_cita_exacta_queda_por_verificar() -> None:
