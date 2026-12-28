@@ -1,5 +1,5 @@
 """Línea de comandos: ``atlas humo``, ``capturar``, ``estado-hoy``, ``normalizar``, ``tipo-cambio``,
-``fichas``, ``resanear-fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web`` y ``lote``.
+``fichas``, ``resanear-fichas``, ``derivar``, ``corredores-borrador``, ``exportar-web``, ``lote`` y ``gaceta``.
 
 Nada de lo que se imprime aquí trae avisos: solo conteos, códigos y cabeceras. ``derivar`` y
 ``corredores-borrador`` necesitan el extra ``derivar`` (DuckDB) y lo importan solo al usarse, para que
@@ -16,7 +16,19 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from atlas import __version__, almacen, captura, corredores, fichas, fuentes, humo, normalizar, remax, tipo_cambio
+from atlas import (
+    __version__,
+    almacen,
+    captura,
+    corredores,
+    fichas,
+    fuentes,
+    gaceta,
+    humo,
+    normalizar,
+    remax,
+    tipo_cambio,
+)
 from atlas import cobertura as cobertura_modulo
 from atlas.errores import ErrorFuente
 from atlas.http import ClienteEducado, PoliticaReintentos
@@ -117,6 +129,30 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
         return 1
     conteos = tipo_cambio.guardar(args.datos, cotizaciones, fuente)
     texto = tipo_cambio.resumen_markdown(cotizaciones, conteos)
+    print(texto)
+    _al_resumen_del_job(texto)
+    return 0
+
+
+def _gaceta(args: argparse.Namespace) -> int:
+    config = gaceta.cargar(args.config)
+    normas: list[gaceta.Norma] = []
+    leidas: dict[str, int] = {}
+    try:
+        with ClienteEducado() as cliente:
+            for lista in config.listas:
+                de_la_lista = gaceta.descargar(cliente, lista)
+                leidas[lista.tipo] = len(de_la_lista)
+                normas += de_la_lista
+    except ErrorFuente as exc:
+        print(f"Gaceta: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    nuevas = gaceta.sin_revisar(normas, config.revisadas)
+    if args.avisos is not None:
+        args.avisos.mkdir(parents=True, exist_ok=True)
+        for norma in nuevas:
+            (args.avisos / f"{norma.clave}.md").write_text(gaceta.aviso_markdown(norma), encoding="utf-8", newline="\n")
+    texto = gaceta.resumen_markdown(leidas, nuevas)
     print(texto)
     _al_resumen_del_job(texto)
     return 0
@@ -388,6 +424,11 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--hasta", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, hoy en Bolivia)")
     p.add_argument("--html", type=Path, default=None, help="leer una página del BCB ya guardada en vez de pedirla")
     p.set_defaults(funcion=_tipo_cambio)
+
+    p = sub.add_parser("gaceta", help="normas de construcción nuevas en la Gaceta Municipal de Santa Cruz")
+    p.add_argument("--config", type=Path, default=gaceta.RUTA_CONFIG, help="listas y normas ya revisadas")
+    p.add_argument("--avisos", type=Path, default=None, help="carpeta donde dejar un aviso .md por norma sin revisar")
+    p.set_defaults(funcion=_gaceta)
 
     p = sub.add_parser("fichas", help="descripción y hechos de la ficha de C21 de los avisos nuevos o cambiados")
     p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos (versiones y avistamientos)")

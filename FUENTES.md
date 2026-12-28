@@ -92,6 +92,10 @@ el repositorio** (son de terceros): cada regla de `config/normativa/` cita la UR
 página, y el YAML guarda el sha256 del PDF leído. Qué se verificó y qué no:
 [docs/normativa.md](docs/normativa.md). No reemplaza una consulta al municipio.
 
+Las listas de leyes y decretos de la Gaceta Municipal se leen **una vez por día** (`atlas gaceta`), solo para
+saber si salió una norma de construcción nueva. Son páginas públicas, `robots.txt` las permite, y no se guarda
+la página ni los PDF.
+
 ## Qué se publica y qué nunca
 
 | Se publica (página y datos públicos) | Solo en privado (nunca se publica) | Nunca se guarda |
