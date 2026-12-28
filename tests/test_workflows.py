@@ -1,7 +1,11 @@
-"""Reglas de los workflows: nada como artefacto ni Release, y la publicación apagada por una variable."""
+"""Reglas de los workflows: nada como artefacto ni Release, la publicación apagada y las claves en su paso."""
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -95,3 +99,110 @@ def test_el_humo_prueba_los_dos_portales() -> None:
     pasos = [p for p in _pasos("humo.yml") if "atlas humo" in p.get("run", "")]
     assert [p["run"].strip() for p in pasos] == ["atlas humo --portal c21", "atlas humo --portal remax"]
     assert pasos[1]["if"] == "success() || failure()"
+
+
+# ---- Claves de despliegue y acciones ------------------------------------------------------ #
+
+SCRIPT_CLAVE = Path(__file__).resolve().parents[1] / ".github" / "scripts" / "clave.sh"
+CARGA = "source .github/scripts/clave.sh"
+SECRETO_DE = {"crudo-repo": "CRUDO_DEPLOY_KEY", "datos-repo": "DATOS_DEPLOY_KEY"}
+
+
+def test_cada_clave_esta_solo_en_el_paso_que_clona_o_empuja() -> None:
+    flujo = yaml.safe_load((WORKFLOWS / "diario.yml").read_text(encoding="utf-8"))
+    assert "secrets." not in str(flujo.get("env"))
+    assert all("secrets." not in str(trabajo.get("env")) for trabajo in flujo["jobs"].values())
+    con_clave = []
+    for paso in _pasos("diario.yml"):
+        run = paso.get("run", "")
+        usa_git = "git clone" in run or "empujar.sh" in run
+        assert ("secrets." in str(paso)) == usa_git, paso.get("name")
+        if not usa_git:
+            continue
+        con_clave.append(paso["name"])
+        clon = next(c for c in SECRETO_DE if c in run)
+        assert paso["env"]["CLAVE_DESPLIEGUE"] == f"${{{{ secrets.{SECRETO_DE[clon]} }}}}"
+        assert str(paso).count("secrets.") == 1
+        # La clave se carga primero, y el paso no corre código del proyecto ni de sus dependencias.
+        assert run.splitlines()[0] == CARGA
+        assert not re.search(r"\b(?:atlas|pip|python)\b", re.sub(r'"[^"]*"', "", run)), paso["name"]
+    assert len(con_clave) == 7
+
+
+def test_ninguna_clave_pasa_de_un_paso_a_otro() -> None:
+    texto = (WORKFLOWS / "diario.yml").read_text(encoding="utf-8")
+    assert "~/.ssh" not in texto
+    assert "GITHUB_ENV" not in texto
+    script = SCRIPT_CLAVE.read_text(encoding="utf-8")
+    assert "~/.ssh" not in script
+    assert "GITHUB_ENV" not in script
+
+
+def test_las_acciones_del_diario_van_por_hash() -> None:
+    lineas = [
+        linea.split("uses:", 1)[1].strip()
+        for linea in (WORKFLOWS / "diario.yml").read_text(encoding="utf-8").splitlines()
+        if re.match(r"\s*-?\s*uses:", linea)
+    ]
+    assert lineas
+    for linea in lineas:
+        assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*", linea), linea
+
+
+def _bash() -> str | None:
+    """Un bash que entiende las rutas de este equipo (en Windows, el de Git; el de System32 es WSL)."""
+    ruta = shutil.which("bash")
+    return None if ruta is None or "system32" in ruta.lower() else ruta
+
+
+@pytest.mark.skipif(_bash() is None, reason="sin bash")
+@pytest.mark.parametrize("codigo", [0, 7])
+def test_la_clave_se_borra_al_terminar_el_paso_tambien_si_falla(codigo: int, tmp_path: Path) -> None:
+    guion = tmp_path / "paso.sh"
+    guion.write_text(
+        f"source '{SCRIPT_CLAVE.as_posix()}'\n"
+        # La ruta de la clave sale de GIT_SSH_COMMAND, como la lee git.
+        'eval "partes=($GIT_SSH_COMMAND)"\n'
+        'echo "contenido=$(cat "${partes[2]}")"\n'
+        "echo \"en el entorno=$(env | grep -c '^CLAVE_DESPLIEGUE=' || true)\"\n"
+        'echo "carpetas=$(ls "$RUNNER_TEMP" | wc -l | tr -d " ")"\n'
+        f"(exit {codigo})\n"
+        "echo fin\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    temporal = tmp_path / "temporal"
+    temporal.mkdir()
+    entorno = {**os.environ, "RUNNER_TEMP": temporal.as_posix(), "CLAVE_DESPLIEGUE": "clave-inventada"}
+    # Igual que Actions: `bash -e guion`.
+    proceso = subprocess.run(
+        [str(_bash()), "-e", guion.as_posix()],
+        env=entorno,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proceso.returncode == codigo, proceso.stderr
+    lineas = proceso.stdout.split("\n")
+    assert "contenido=clave-inventada" in lineas
+    assert "en el entorno=0" in lineas
+    assert "carpetas=1" in lineas
+    assert ("fin" in lineas) == (codigo == 0)
+    assert list(temporal.iterdir()) == []
+
+
+@pytest.mark.skipif(_bash() is None, reason="sin bash")
+def test_sin_clave_el_paso_falla(tmp_path: Path) -> None:
+    entorno = {**os.environ, "RUNNER_TEMP": tmp_path.as_posix(), "CLAVE_DESPLIEGUE": ""}
+    proceso = subprocess.run(
+        [str(_bash()), "-e", "-c", f"source '{SCRIPT_CLAVE.as_posix()}'; echo sigue"],
+        env=entorno,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proceso.returncode == 1
+    assert "::error::" in proceso.stdout
+    assert "sigue" not in proceso.stdout

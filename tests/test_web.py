@@ -10,8 +10,10 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import h3
 import pytest
+from pydantic import ValidationError
 
 from atlas import cli, corredores, web
 from atlas.derivar import derivar
@@ -129,6 +131,58 @@ def test_n_menor_que_cinco_es_nulo_en_la_oferta(tmp_path: Path) -> None:
     chico = web.exportar(base, corredores.cargar(escenario.config / "corredores.geojson"))
     fila = chico["oferta_corredor"][0]
     assert (fila["n"], fila["um2_p50"], fila["um2_p10"], fila["mezcla"], fila["etapa"]) == (4, None, None, None, None)
+
+
+def test_un_aviso_fuera_de_rango_se_descarta_y_se_cuenta(tmp_path: Path) -> None:
+    escenario = _escenario(tmp_path)
+    # Un edificio entero publicado como departamento, visto el último día junto con lo demás.
+    seis = [_ficticio_seis(i) for i in range(1, 7)]
+    edificio = {"id": 60, "encabezado": "Edificio completo en venta", "dormitorios": 37, "este_m": 300.0}
+    escenario.dia(D[6], [*seis, edificio])
+    base = tmp_path / "datos.duckdb"
+    derivar(escenario.datos, escenario.privado, base, config=escenario.config, cache=None)
+    lista = corredores.cargar(escenario.config / "corredores.geojson")
+    datos = web.exportar(base, lista)
+    assert len(datos["unidades"]) == 6
+    assert all(u["d"] is None or u["d"] <= 10 for u in datos["unidades"])
+    calidad = datos["calidad"]
+    assert (calidad["unidades_fuera_de_rango"], calidad["proyectos_fuera_de_rango"]) == (1, 0)
+    assert calidad["unidades_sin_proyecto"] == 0  # las demás cuentas tampoco lo incluyen
+    assert "fuera de rango: 1 unidades, 0 proyectos" in web.resumen(datos, 1)
+
+
+def test_un_proyecto_fuera_de_rango_se_descarta_y_sus_unidades_quedan(tmp_path: Path) -> None:
+    escenario = _escenario(tmp_path)
+    base = tmp_path / "datos.duckdb"
+    derivar(escenario.datos, escenario.privado, base, config=escenario.config, cache=None)
+    with duckdb.connect(str(base)) as con:
+        con.execute("update proyectos set entrega_anio = 2099 where entrega_anio is not null")
+    datos = web.exportar(base, corredores.cargar(escenario.config / "corredores.geojson"))
+    assert datos["calidad"]["proyectos_fuera_de_rango"] == 1
+    assert "Ficticio Seis" not in {p["nombre"] for p in datos["proyectos"]}
+    assert len(datos["unidades"]) == 6 + 2 + 2 + 1
+    assert {u["p"] for u in datos["unidades"]} <= {None, *(p["id"] for p in datos["proyectos"])}
+
+
+def test_solo_un_valor_fuera_de_rango_se_descarta() -> None:
+    unidad = {
+        "p": None,
+        "c": "alfa",
+        "d": 2,
+        "m2": 80.0,
+        "usd": 90_000,
+        "um2": 1125,
+        "e": None,
+        "fa": None,
+        "url": None,
+    }
+    assert web.dentro_de_rango(web.UnidadWeb, unidad)
+    assert not web.dentro_de_rango(web.UnidadWeb, unidad | {"d": 11})
+    # Una clave de más o un tipo cambiado es una falla del código: no se esconde.
+    with pytest.raises(ValidationError):
+        web.dentro_de_rango(web.UnidadWeb, unidad | {"calle": "x"})
+    with pytest.raises(ValidationError):
+        web.dentro_de_rango(web.UnidadWeb, unidad | {"d": 11, "m2": "muchos"})
 
 
 def test_cambios_de_los_ultimos_60_dias(tmp_path: Path) -> None:

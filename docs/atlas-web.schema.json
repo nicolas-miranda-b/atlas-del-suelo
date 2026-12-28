@@ -27,6 +27,13 @@
           "title": "Proyectos Con Entrega",
           "type": "integer"
         },
+        "proyectos_fuera_de_rango": {
+          "default": 0,
+          "description": "proyectos descartados por un valor fuera del contrato",
+          "minimum": 0,
+          "title": "Proyectos Fuera De Rango",
+          "type": "integer"
+        },
         "saltos_absurdos_excluidos": {
           "minimum": 0,
           "title": "Saltos Absurdos Excluidos",
@@ -35,6 +42,13 @@
         "unidades_con_ficha": {
           "minimum": 0,
           "title": "Unidades Con Ficha",
+          "type": "integer"
+        },
+        "unidades_fuera_de_rango": {
+          "default": 0,
+          "description": "unidades descartadas por un valor fuera del contrato (37 dormitorios)",
+          "minimum": 0,
+          "title": "Unidades Fuera De Rango",
           "type": "integer"
         },
         "unidades_sin_dormitorios": {

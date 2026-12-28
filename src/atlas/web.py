@@ -33,7 +33,7 @@ from statistics import median, quantiles
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import h3
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from atlas import almacen, corredores
 
@@ -161,6 +161,13 @@ class CalidadWeb(_Modelo):
     )
     no_disponibles_excluidas: int = Field(
         default=0, ge=0, description="avisos activos que el portal marca vendidos, alquilados o reservados"
+    )
+    # Agregadas el 28-dic-2026: un aviso con un dato imposible no frena la exportación.
+    unidades_fuera_de_rango: int = Field(
+        default=0, ge=0, description="unidades descartadas por un valor fuera del contrato (37 dormitorios)"
+    )
+    proyectos_fuera_de_rango: int = Field(
+        default=0, ge=0, description="proyectos descartados por un valor fuera del contrato"
     )
 
 
@@ -568,6 +575,22 @@ def validar(datos: Mapping[str, Any]) -> dict[str, Any]:
     return AtlasWeb.model_validate(datos).model_dump(mode="json")
 
 
+#: Errores de validación que son un dato imposible del aviso. Cualquier otro (falta una clave, sobra, cambió
+#: el tipo) es una falla del código y detiene la exportación.
+_ERRORES_DE_RANGO = frozenset({"greater_than", "greater_than_equal", "less_than", "less_than_equal"})
+
+
+def dentro_de_rango(modelo: type[BaseModel], fila: Mapping[str, Any]) -> bool:
+    """Si la fila cabe en el contrato. Falso solo por un valor fuera de rango; otro error se lanza."""
+    try:
+        modelo.model_validate(fila)
+    except ValidationError as exc:
+        if any(error["type"] not in _ERRORES_DE_RANGO for error in exc.errors()):
+            raise
+        return False
+    return True
+
+
 def escribir(salida: Path, datos: Mapping[str, Any]) -> int:
     """Valida y escribe el JSON compacto (atómico). Devuelve los bytes escritos."""
     texto = json.dumps(validar(datos), ensure_ascii=False, separators=(",", ":"))
@@ -828,6 +851,8 @@ def exportar(
             for f in _filas(con, "select * from proyectos where corredor is not null order by corredor, id_proyecto")
             if f["corredor"] in ids_corredores
         ]
+        en_rango = [p for p in proyectos if dentro_de_rango(ProyectoWeb, p)]
+        proyectos_fuera, proyectos = len(proyectos) - len(en_rango), en_rango
         etapa_proyecto = {p["id"]: p["etapa"] for p in proyectos}
 
         columnas = _columnas(con, "avisos_actuales")
@@ -869,6 +894,10 @@ def exportar(
                     "f": a["portal"],
                 }
             )
+        # Un aviso con un dato imposible se descarta y se cuenta en `calidad`; los demás se exportan.
+        caben = [dentro_de_rango(UnidadWeb, u) for u in unidades]
+        avisos = [a for a, cabe in zip(avisos, caben, strict=True) if cabe]
+        unidades = [u for u, cabe in zip(unidades, caben, strict=True) if cabe]
 
         oferta = _oferta(
             _filas(
@@ -892,6 +921,8 @@ def exportar(
         "saltos_absurdos_excluidos": sum(1 for a in avisos if a["salto"] and not a["apto_agregados"]),
         "duplicados_entre_portales": excluidos["duplicado"],
         "no_disponibles_excluidas": excluidos["vendido"],
+        "unidades_fuera_de_rango": caben.count(False),
+        "proyectos_fuera_de_rango": proyectos_fuera,
     }
     return validar(
         {
@@ -926,6 +957,8 @@ def resumen(datos: Mapping[str, Any], bytes_escritos: int) -> str:
         + ", ".join(f"{k}: {v}" for k, v in sorted(por_corredor.items()))
         + f"); sin proyecto: {calidad['unidades_sin_proyecto']}, sin etapa: {calidad['unidades_sin_etapa']}, "
         f"con ficha: {calidad['unidades_con_ficha']}\n"
+        f"- Descartados por un dato fuera de rango: {calidad['unidades_fuera_de_rango']} unidades, "
+        f"{calidad['proyectos_fuera_de_rango']} proyectos\n"
         f"- Filas de oferta: {len(datos['oferta_corredor'])}; cambios: {len(datos['cambios'])}\n"
         + (
             f"- Lote: normativa de {len(datos['normativa'])} zonas, {len(datos['lotes_ejemplo'])} lotes hipotéticos, "

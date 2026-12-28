@@ -80,3 +80,36 @@ def test_contactos_quitados_del_encabezado() -> None:
 )
 def test_sin_contactos(texto: str, esperado: str) -> None:
     assert sin_contactos(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Telf.70000001", "Telf."),
+        ("Cel:3000001 y Tel.300-0001", "Cel: y Tel."),
+        ("Llamar 70000001/70000002", "Llamar /"),
+        ("Fijo 3000001/3000002 oficina", "Fijo oficina"),
+        ("Info 700.00.001 o 7000.0001", "Info o"),
+        ("whatsapp: 700/00/001", "whatsapp:"),
+        ("+591-700.00001 consultas", "consultas"),
+        ("IG @persona.inventada y @ficticia_bienes", "IG y"),
+        ("Seguinos en instagram.com/persona.inventada hoy", "Seguinos en hoy"),
+        ("Info https://wa.link/abc123 ya", "Info ya"),
+    ],
+)
+def test_formas_de_telefono_y_de_usuario_que_antes_pasaban(texto: str, esperado: str) -> None:
+    assert sin_contactos(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "USD 1.250.000 o Bs 70.000.001",
+        "Entrega 07/12/2028 o 12/2028",
+        "Coordenada -17.70000001, -63.18000001",
+        "Unidades de 60/70/80 m2 y 65.5/70.5 m2",
+        "2 dormitorios @ 100 USD, 7/8 del terreno",
+    ],
+)
+def test_precios_fechas_y_medidas_quedan(texto: str) -> None:
+    assert sin_contactos(texto) == texto

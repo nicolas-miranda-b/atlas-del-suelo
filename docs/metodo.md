@@ -63,8 +63,11 @@ otro campo descartado se cuenta en `campos_descartados` de la corrida, con su ru
 valor simple y llega como objeto se descarta y se cuenta como `campo (forma)`.
 
 En los textos libres (`encabezado`, `calle`, `colonia`, `nombreAfiliado`) se quitan correos, enlaces
-de WhatsApp y secuencias de 7 o más dígitos (con espacios, guiones o paréntesis). No se tocan los
-números con punto o coma de miles (`1.250.000`). Un precio escrito sin separadores en el título se
+de WhatsApp y de redes, usuarios (`@usuario`) y secuencias de 7 o más dígitos (con espacios, guiones o
+paréntesis). También los celulares pegados a una palabra o a una barra (`Telf.70000001/70000002`) o
+partidos con puntos o barras (`700.00.001`), y cualquier número de 7 a 12 dígitos después de «telf.»,
+«cel.» o «WhatsApp». No se tocan los números con punto o coma de miles (`1.250.000`) ni las fechas con
+barras. Un precio escrito sin separadores en el título se
 perdería del texto; el precio del aviso sigue en su campo.
 
 Las marcas `ocultarPrecioInternet`, `ocultarCalleInternet` y `ocultarNumeroInternet` se guardan
@@ -110,7 +113,12 @@ menos tan completa como la que la escribió (primero «completa», después cant
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
 
 Cada repo tiene su clave de despliegue SSH con escritura solo en él: `CRUDO_DEPLOY_KEY` para el crudo
-y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. El orden es: (1) se
+y `DATOS_DEPLOY_KEY` para los datos, con la misma clave de host de GitHub fijada. Cada clave se carga solo
+en los pasos que clonan o empujan (`.github/scripts/clave.sh`) y se borra al terminar el paso, también si
+falla: mientras se instalan dependencias, se captura o se normaliza no hay ninguna clave en disco ni en el
+entorno. Las acciones de `diario.yml` van fijadas por hash de commit, con la versión en un comentario. Todo
+corre en un solo job, así que una dependencia maliciosa todavía podría modificar los scripts que usan los
+pasos siguientes; evitarlo pide separar la captura y el empuje en dos jobs. El orden es: (1) se
 empuja el crudo recién capturado, y si eso falla no se normaliza; (2) se normaliza; (3) un segundo
 commit al crudo guarda `versiones_privadas/`; (4) se empujan las capas públicas al repo de datos. Si
 falla (3), (4) no corre y la corrida siguiente rehace el día, porque un día sin capa privada cuenta
@@ -303,10 +311,11 @@ operación y tipo. **Con n < 5 avisos aptos las cifras quedan nulas y `oculto = 
 
 ## 12. Retiro
 
-Un aviso está `activo` si apareció en la última corrida completa; `ausente` si no apareció pero
+Un aviso está `activo` si apareció en la última corrida completa o después; `ausente` si no apareció pero
 todavía no pasaron 3 corridas completas sin verlo; `retirado` cuando pasan **3 corridas completas
 seguidas** sin verlo (`fecha_retiro` es la tercera). Una corrida incompleta, o un día sin corrida, no
-cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual. Si un aviso retirado
+cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual (hasta el 28-dic-2026 un
+último día incompleto marcaba `ausente` lo que no alcanzó a leer). Si un aviso retirado
 vuelve a aparecer, abre otro episodio y vuelve a `activo`. Con un solo día de datos (3-dic) todos los
 avisos están activos.
 
@@ -467,11 +476,22 @@ Lo que **se supone**: que la ficha de un aviso retirado responde igual que la de
 que se cuenta como «ya no está»), y que `nivelesConstruidos` son los pisos del edificio.
 
 **Qué se guarda.** Lista blanca (`CAMPOS_ENTIDAD`, `AMENIDADES`): id, fecha, estado del aviso en el
-portal, la descripción sin teléfonos, correos ni enlaces (una línea por renglón, hasta 4.000
-caracteres), año de construcción, piso, niveles del edificio, ascensores, estacionamientos, id de
+portal, la descripción sin teléfonos, correos, enlaces, nombre del asesor ni firmas (una línea por
+renglón, hasta 4.000 caracteres), año de construcción, piso, niveles del edificio, ascensores, estacionamientos, id de
 desarrollo y amenidades. Nada del asesor ni de la oficina, ni fotos ni planos. Va a la **capa
 privada**, en el repo del crudo: `fichas/portal=c21/fecha=AAAA-MM-DD/fichas.jsonl.zst`. `atlas fichas`
 se niega a escribirla dentro de la carpeta de datos.
+
+**Nombres en la descripción** (`firmas.py`). Muchas descripciones terminan con la firma del asesor. Al leer
+la ficha: (1) el nombre que trae la propia respuesta se borra del texto, en memoria, y no se guarda; (2) se
+quitan las firmas por su forma: rol y nombre («Asesora …»), nombre y marca («… | Century 21»), «informes
+con …», y un renglón que es solo un nombre junto a la firma, al contacto o a un teléfono. Un nombre después
+de «calle», «avenida», «edificio», «barrio»... es un lugar y queda. El resumen cuenta las respuestas donde
+no se encontró el nombre del asesor: si ese número crece, C21 cambió los campos. Límite: un nombre suelto en
+medio de una frase que no sea el del asesor puede quedar.
+
+`atlas resanear-fichas --privado <crudo>` pasa la misma regla por fichas ya guardadas: cuenta y, con
+`--escribir`, reescribe los archivos. Ahí solo vale la forma de la firma, porque el nombre no se guardó.
 
 **Qué fichas se piden.** Avisos de venta de departamento o casa en condominio, vistos en el último día
 capturado, dentro de un corredor (con la misma regla de coordenada útil que las derivadas, §11 y §15) y
@@ -524,7 +544,14 @@ cambios futuros solo agregan claves. JSON compacto; 260 KB con los datos del 4-d
   `entrega_reprogramada` (la entrega cambió respecto del `atlas.json` anterior, `--anterior`; un
   ejemplo nunca sirve de anterior).
 - `calidad`: unidades sin proyecto, sin dormitorios y sin etapa, proyectos con entrega, coordenadas
-  sospechosas, y además (agregadas al contrato) unidades con ficha y saltos absurdos excluidos.
+  sospechosas, y además (agregadas al contrato) unidades con ficha, saltos absurdos excluidos, y unidades y
+  proyectos descartados por un valor fuera de rango.
+
+**Un dato imposible no frena la exportación.** Una unidad o un proyecto con un número fuera del contrato
+(por ejemplo 37 dormitorios: un edificio entero publicado como departamento) se descarta, se cuenta en
+`calidad` (`unidades_fuera_de_rango`, `proyectos_fuera_de_rango`) y sale en el resumen. Solo vale para
+valores fuera de rango: si falta una clave o cambia un tipo, la exportación falla, porque es un error del
+código. El descarte es solo de esas dos listas: la oferta por corredor sale de la base.
 
 `--ejemplo` arma un `atlas.json` **sintético** y determinista (`"ejemplo": true`): proyectos, nombres
 (inequívocamente ficticios: «Edificio de ejemplo E-01», «Condominio de ejemplo Z-07»), precios y cambios inventados sobre los polígonos de `config/corredores.geojson`, sin

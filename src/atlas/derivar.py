@@ -317,8 +317,12 @@ class Ciclo:
     episodios: list[dict[str, Any]]
 
 
-def ciclo(vistos: Sequence[date], completas: Sequence[date], fecha_datos: date) -> Ciclo:
-    """Episodios y estado. ``vistos`` y ``completas`` ordenados; un episodio se corta tras 3 completas sin verlo."""
+def ciclo(vistos: Sequence[date], completas: Sequence[date]) -> Ciclo:
+    """Episodios y estado. ``vistos`` y ``completas`` ordenados; un episodio se corta tras 3 completas sin verlo.
+
+    La ausencia se mide solo contra corridas completas: un aviso está ``activo`` si se vio en la última
+    completa o después, aunque falte en una incompleta posterior.
+    """
 
     def completas_entre(desde: date, hasta: date | None) -> list[date]:
         inicio = bisect.bisect_right(completas, desde)
@@ -348,7 +352,7 @@ def ciclo(vistos: Sequence[date], completas: Sequence[date], fecha_datos: date) 
     ultima = vistos[-1]
     sin_ver = completas_entre(ultima, None)
     ultima_completa = completas[-1] if completas else None
-    if ultima == fecha_datos:
+    if not sin_ver:
         estado = "activo"
     elif len(sin_ver) >= CORRIDAS_PARA_RETIRO:
         estado = "retirado"
@@ -609,7 +613,7 @@ def _avisos_base(
         con, "select portal, id_aviso, list(distinct fecha order by fecha) as vistos from avistamientos group by 1, 2"
     ):
         portal = fila["portal"]
-        ciclos[(portal, fila["id_aviso"])] = ciclo(fila["vistos"], completas[portal], fechas_datos[portal])
+        ciclos[(portal, fila["id_aviso"])] = ciclo(fila["vistos"], completas[portal])
     ultima_completa = {p: (c[-1] if c else None) for p, c in completas.items()}
     fecha_datos = max(fechas_datos.values())
     for fila in filas:
