@@ -306,10 +306,11 @@ operación y tipo. **Con n < 5 avisos aptos las cifras quedan nulas y `oculto = 
 
 ## 12. Retiro
 
-Un aviso está `activo` si apareció en la última corrida completa; `ausente` si no apareció pero
+Un aviso está `activo` si apareció en la última corrida completa o después; `ausente` si no apareció pero
 todavía no pasaron 3 corridas completas sin verlo; `retirado` cuando pasan **3 corridas completas
 seguidas** sin verlo (`fecha_retiro` es la tercera). Una corrida incompleta, o un día sin corrida, no
-cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual. Si un aviso retirado
+cuenta ni a favor ni en contra: si el aviso no apareció en ella, sigue igual (hasta el 28-dic-2026 un
+último día incompleto marcaba `ausente` lo que no alcanzó a leer). Si un aviso retirado
 vuelve a aparecer, abre otro episodio y vuelve a `activo`. Con un solo día de datos (3-dic) todos los
 avisos están activos.
 

@@ -38,8 +38,8 @@ def _derivar(escenario: Escenario, salida: Path, **opciones: Any) -> Any:
 
 
 def test_retiro_a_las_tres_corridas_completas() -> None:
-    assert ciclo([D[0]], [D[0], D[1], D[2]], D[2]).estado == "ausente"
-    retirado = ciclo([D[0]], [D[0], D[1], D[2], D[3]], D[3])
+    assert ciclo([D[0]], [D[0], D[1], D[2]]).estado == "ausente"
+    retirado = ciclo([D[0]], [D[0], D[1], D[2], D[3]])
     assert (retirado.estado, retirado.fecha_retiro, retirado.completas_sin_ver) == ("retirado", D[3], 3)
 
 
@@ -65,6 +65,41 @@ def test_una_corrida_incompleta_no_cuenta_como_ausencia(tmp_path: Path) -> None:
     assert (uno["estado"], uno["fecha_retiro"], uno["ultima_vez"]) == ("retirado", D[5], D[0])
     dos = _aviso(salida, "2")
     assert (dos["estado"], dos["en_ultima_completa"], dos["dias_visto"]) == ("activo", True, 6)
+
+
+def test_un_ultimo_dia_incompleto_no_vuelve_ausente_lo_que_no_leyo(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.dia(D[0], [{"id": 1}, {"id": 2}, {"id": 3}])
+    escenario.dia(D[1], [{"id": 1}, {"id": 2}])
+    # La corrida de D[2] se corta: lee el aviso 1 y uno nuevo, y no llega al 2.
+    escenario.dia(D[2], [{"id": 1}, {"id": 4}], completa=False)
+    salida = tmp_path / "datos.duckdb"
+    resumen = _derivar(escenario, salida)
+    assert {i: _aviso(salida, i)["estado"] for i in "1234"} == {
+        "1": "activo",
+        "2": "activo",  # estaba en la última completa
+        "3": "ausente",  # ya faltaba en la última completa
+        "4": "activo",  # la incompleta sí prueba que está publicado
+    }
+    assert resumen.estados == {"activo": 3, "ausente": 1}
+    dos = _aviso(salida, "2")
+    assert (dos["en_ultima_completa"], dos["completas_sin_ver"], dos["ultima_vez"]) == (True, 0, D[1])
+
+
+def test_un_portal_incompleto_no_mira_las_corridas_del_otro(tmp_path: Path) -> None:
+    escenario = Escenario(tmp_path)
+    escenario.dia(D[0], [{"id": 1}, {"id": 2}])
+    escenario.dia(D[0], [{"id": 8}], portal="remax")
+    escenario.dia(D[1], [{"id": 1}], completa=False)
+    escenario.dia(D[1], [{"id": 9}], portal="remax")
+    salida = tmp_path / "datos.duckdb"
+    _derivar(escenario, salida)
+    assert {i: _aviso(salida, i)["estado"] for i in "1289"} == {
+        "1": "activo",
+        "2": "activo",
+        "8": "ausente",
+        "9": "activo",
+    }
 
 
 def test_un_aviso_que_vuelve_abre_otro_episodio(tmp_path: Path) -> None:
