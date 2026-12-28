@@ -1,0 +1,53 @@
+# Vigía de la Gaceta Municipal (`atlas gaceta`, corre una vez por día).
+#
+# `minimo`: un poco menos de lo que traía cada lista el 2026-12-28 (1.872 leyes y 145 decretos). Si un día trae
+# menos que eso, la página cambió y la corrida se corta con error.
+# `revisadas`: normas de construcción que no hace falta avisar (tipo, número y fecha de la lista). De estas solo
+# se leyó la Ley 1933. Las anteriores se dan por recogidas en el texto ordenado del Código, que llega hasta la
+# Ley 1869; no se leyeron una por una. Para apagar un aviso: leer la norma, corregir config/normativa/ si hace
+# falta y agregar acá la clave que dice el aviso.
+listas:
+  - tipo: ley
+    url: https://www.gmsantacruz.gob.bo/Gaceta-Municipal/Leyes_Autonomicas_Municipales/
+    minimo: 1850
+  - tipo: decreto
+    url: https://www.gmsantacruz.gob.bo/Gaceta-Municipal/Decretos-Municipales/
+    minimo: 140
+revisadas:
+  - ley-1933-20261215
+  - ley-1869-20260421
+  - ley-1667-20240120
+  - ley-1514-20220702
+  - ley-1364-20201207
+  - ley-1346-20201026
+  - ley-1344-20201015
+  - ley-1309-20200813
+  - ley-1188-20190902
+  - ley-1151-20190805
+  - ley-1005-20181203
+  - ley-1055-20190204
+  - ley-1026-20181214
+  - ley-1006-20181205
+  - ley-850-20180508
+  - ley-823-20180326
+  - ley-114-2014-20141006
+  - ley-113-2014-20141006
+  - ley-2-2015-20150114
+  - ley-136-2014-20141222
+  - ley-59-2015-20150422
+  - ley-76-2015-20150514
+  - ley-101-2015-20150727
+  - ley-167-20151204
+  - ley-168-20151204
+  - ley-203-20151217
+  - ley-293-20160615
+  - ley-429-20161201
+  - ley-407-20161129
+  - ley-545-20170419
+  - ley-546-20170419
+  - ley-641-20170918
+  - ley-698-20171214
+  - ley-1563-20221214
+  - decreto-2-2024-20240417
+  - decreto-27-2020-19691231
+  - decreto-12-2023-20230720

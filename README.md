@@ -86,6 +86,7 @@ atlas derivar --datos <dir> --privado <dir> --salida datos.duckdb  # --publico: 
 atlas corredores-borrador --duckdb datos.duckdb                     # redibuja los polígonos borrador
 atlas exportar-web --duckdb datos.duckdb --salida atlas.json        # JSON público del sitio; --ejemplo: sintético
 atlas lote --zona f3-cristo-redentor --superficie 1000 --frente 25  # capacidad y precio máximo de un lote
+atlas gaceta                                    # normas de construcción nuevas en la Gaceta Municipal
 atlas cobertura --duckdb datos.duckdb                               # oferta nueva vista contra permisos y censos
 ```
 

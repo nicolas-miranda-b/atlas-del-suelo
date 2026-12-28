@@ -108,6 +108,7 @@ menos tan completa como la que la escribió (primero «completa», después cant
 |---|---|---|
 | `diario.yml` | 10:17 UTC (06:17 en Bolivia) | Captura C21 y empuja el crudo al repo privado `atlas-del-suelo-crudo`; después RE/MAX (§24) y lo empuja; normaliza, lee el tipo de cambio, pide las fichas pendientes (§19), empuja `versiones_privadas` y `fichas` al crudo y las capas públicas al repo `atlas-del-suelo-datos`; si `PUBLICAR_WEB` es `true`, exporta `web/atlas.json` (§21) |
 | `diario.yml` | 16:17 UTC (12:17 en Bolivia) | Repesca: captura cada portal solo si `atlas estado-hoy --portal …` dice `falta` o `incompleta`; normaliza, lee el tipo de cambio y sigue con las fichas (hasta completar el tope del día) siempre |
+| `gaceta.yml` | 11:37 UTC, todos los días | Lee las listas de leyes y decretos municipales y abre un issue por cada norma de construcción sin revisar (`config/gaceta.yaml`) |
 | `mantener-vivo.yml` | día 3 de cada mes | Vuelve a habilitar los workflows programados (GitHub los apaga tras 60 días sin actividad) |
 | `humo.yml` | a mano | Dos pedidos a cada portal para saber si el runner llega a C21 y a RE/MAX sin desafío |
 | `ci.yml` | cada push y PR | ruff, formato, mypy estricto y pytest sin red |
