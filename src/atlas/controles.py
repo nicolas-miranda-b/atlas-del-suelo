@@ -10,7 +10,9 @@ día con la mediana de los siete anteriores completos del mismo portal:
 * **movimiento**: dos días seguidos sin un solo aviso nuevo ni cambiado son una página congelada (uno
   solo pasa los fines de semana), y uno con una cuarta parte cambiada es un cambio de forma, no del
   mercado;
-* **frescura**: el último día completo.
+* **frescura**: el último día completo;
+* **integridad**: avisos vistos que no tienen ninguna versión, o un día completo sin un solo aviso. Es una falla de lo
+  guardado, no del portal. Ese día se dice cuál es y no entra en lo normal.
 
 Los umbrales se probaron con los datos reales del 3 al 27 de diciembre de 2026 (docs/metodo.md §7). Un
 control que falla no borra nada ni frena lo guardado: pone la corrida en rojo para que alguien mire. Solo
@@ -39,6 +41,8 @@ CONTENIDO, PRECIO = 0.05, 0.10
 CAMBIADOS = 0.25
 #: Días sin una corrida completa.
 FRESCURA = 1
+#: Avisos vistos sin versión que se aceptan en un día. Normalizar escribe las dos cosas: uno solo ya es falla.
+SIN_VERSION = 0
 
 CAMPOS = ("precio", "m2_construidos", "zona", "h3_9")
 
@@ -54,6 +58,13 @@ class Dia:
     precio_venta: float | None = None
     cambiados: int = 0
     nuevos: int = 0
+    #: Avisos vistos que no se pudieron unir con ninguna versión. No están en ``avisos``.
+    sin_version: int = 0
+
+    @property
+    def sirve(self) -> bool:
+        """Si puede contar como un día normal."""
+        return self.avisos > 0 and self.sin_version <= SIN_VERSION
 
 
 @dataclass(frozen=True)
@@ -85,9 +96,13 @@ def dias_completos(datos: Path) -> dict[str, set[date]]:
     return dict(r)
 
 
+def _desde(hoy: date) -> date:
+    return hoy - timedelta(days=3 * VENTANA)
+
+
 def medir(datos: Path, hoy: date) -> dict[str, dict[date, Dia]]:
     """Una medición por portal y día, de los últimos días que hacen falta."""
-    desde = hoy - timedelta(days=3 * VENTANA)
+    desde = _desde(hoy)
     versiones: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for v in _tabla(datos / "versiones", ["portal", "id_aviso", "fecha", "operacion", "moneda", *CAMPOS]):
         versiones[v["portal"], v["id_aviso"]].append(v)
@@ -105,6 +120,7 @@ def medir(datos: Path, hoy: date) -> dict[str, dict[date, Dia]]:
             if hasta:
                 filas.append((hasta[-1], len(hasta)))
         r[portal][fecha] = _dia(filas, fecha)
+        r[portal][fecha].sin_version = len(ids) - len(filas)
     return dict(r)
 
 
@@ -133,14 +149,14 @@ def comparar(portal: str, fecha: date, hoy: Dia, antes: list[Dia]) -> list[Alert
     fallas: list[tuple[str, str]] = []
 
     base = median(d.avisos for d in antes)
-    if abs(hoy.avisos / base - 1) > VOLUMEN:
+    if abs(hoy.avisos - base) > VOLUMEN * base:
         fallas.append(("volumen", f"{hoy.avisos} avisos; lo normal es {base:.0f}"))
     for op in sorted({o for d in [hoy, *antes] for o in d.por_operacion}):
         base = median(d.por_operacion.get(op, 0) for d in antes)
         n = hoy.por_operacion.get(op, 0)
         if max(n, base) >= OPERACION_MINIMO and abs(n - base) > OPERACION * max(base, OPERACION_MINIMO):
             fallas.append(("operación", f"{n} de {op}; lo normal es {base:.0f}"))
-    partes = {f"con {c}": (hoy.con.get(c, 0.0), median(d.con[c] for d in antes)) for c in CAMPOS}
+    partes = {f"con {c}": (hoy.con.get(c, 0.0), median(d.con.get(c, 0.0) for d in antes)) for c in CAMPOS}
     partes["en dólares"] = (hoy.en_dolares, median(d.en_dolares for d in antes))
     for que, (parte, base) in partes.items():
         if abs(parte - base) > CONTENIDO:
@@ -154,6 +170,27 @@ def comparar(portal: str, fecha: date, hoy: Dia, antes: list[Dia]) -> list[Alert
     elif hoy.cambiados > CAMBIADOS * hoy.avisos:
         fallas.append(("forma", f"cambiaron {hoy.cambiados} de {hoy.avisos} avisos en un día"))
     return [Alerta(portal, fecha, control, detalle) for control, detalle in fallas]
+
+
+def integridad(portal: str, dia: date, d: Dia | None) -> list[Alerta]:
+    """Lo guardado de un día completo tiene que poder leerse: avisos, y una versión para cada uno."""
+    if d is None or not d.avisos + d.sin_version:
+        return [Alerta(portal, dia, "integridad", "la corrida figura completa y no hay ningún aviso guardado")]
+    if d.sin_version > SIN_VERSION:
+        total = d.avisos + d.sin_version
+        return [Alerta(portal, dia, "integridad", f"{d.sin_version} de {total} avisos vistos no tienen versión")]
+    return []
+
+
+def _un_portal(portal: str, dia: date, dias: set[date], por_dia: dict[date, Dia], desde: date) -> list[Alerta]:
+    """Los controles de un portal. Un día roto se avisa y no cuenta como normal, ni hoy ni en los días que siguen."""
+    antes = [d for d in sorted(dias) if desde <= d < dia]
+    alertas = [a for d in [*antes[-VENTANA:], dia] for a in integridad(portal, d, por_dia.get(d))]
+    sirven = [por_dia[d] for d in antes if d in por_dia and por_dia[d].sirve][-VENTANA:]
+    if len(sirven) < MINIMO_DIAS <= len(antes):
+        detalle = f"solo {len(sirven)} de {len(antes)} días anteriores sirven: no se pudo comparar"
+        alertas.append(Alerta(portal, dia, "integridad", detalle))
+    return alertas + comparar(portal, dia, por_dia.get(dia, Dia()), sirven)
 
 
 def revisar(datos: Path, hoy: date, fecha: date | None = None) -> list[Alerta]:
@@ -170,15 +207,16 @@ def revisar(datos: Path, hoy: date, fecha: date | None = None) -> list[Alerta]:
         dia = fecha or ultimo
         if dia is None or dia not in dias:
             continue
-        por_dia = medidos.get(portal, {})
-        antes = [por_dia[d] for d in sorted(dias) if d < dia and d in por_dia][-VENTANA:]
-        alertas += comparar(portal, dia, por_dia.get(dia, Dia()), antes)
+        try:
+            alertas += _un_portal(portal, dia, dias, medidos.get(portal, {}), _desde(fecha or hoy))
+        except Exception as error:  # un portal que no se puede revisar no deja sin control a los demás
+            alertas.append(Alerta(portal, dia, "interno", f"el control se cortó ({type(error).__name__})"))
     return alertas
 
 
 def resumen_markdown(alertas: list[Alerta]) -> str:
     """Una línea por control que falló."""
     if not alertas:
-        return "### Controles de la captura\n\n- sin novedades: volumen, contenido y frescura dentro de lo normal"
+        return "### Controles de la captura\n\n- sin novedades: volumen, contenido, integridad y frescura en lo normal"
     filas = [f"- **{a.control}** · {a.portal} · {a.fecha}: {a.detalle}" for a in alertas]
     return "\n".join(["### Controles de la captura", "", *filas])

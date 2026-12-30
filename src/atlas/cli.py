@@ -28,6 +28,7 @@ from atlas import (
     gaceta,
     humo,
     normalizar,
+    publicacion,
     remax,
     tipo_cambio,
 )
@@ -143,6 +144,30 @@ def _controlar(args: argparse.Namespace) -> int:
     print(texto)
     _al_resumen_del_job(texto)
     return 4 if alertas else 0
+
+
+def _publicable(args: argparse.Namespace) -> int:
+    """Decide antes de exportar. Sale con 0 también si no se publica: el último paso del job lo pone en rojo."""
+    hoy = almacen.fecha_bolivia(almacen.ahora_utc())
+    ruta, completos = args.datos / "web" / "estado.json", controles.dias_completos(args.datos)
+    if args.hecho:
+        publicacion.anotar(ruta, hoy, completos, None, publicada=True)
+        return 0
+    capturas: dict[str, tuple[bool, str]] = {}
+    for texto in args.captura:
+        portal, corrio, codigo = ([*texto.split(":"), "", ""])[:3]
+        capturas[portal] = (corrio == "true", codigo)
+    decision = publicacion.decidir(
+        args.controles, capturas, publicacion.fecha_de(publicacion.leer_estado(ruta), "publicacion"), hoy
+    )
+    estado = publicacion.anotar(ruta, hoy, completos, decision)
+    texto = publicacion.resumen_markdown(decision, estado, hoy)
+    print(texto)
+    _al_resumen_del_job(texto)
+    _a_salidas_del_paso("publicar", "true" if decision.publicar else "false")
+    _a_salidas_del_paso("motivos", "; ".join(decision.motivos))
+    _a_salidas_del_paso("atraso", str(publicacion.atrasada(estado, hoy) or ""))
+    return 0
 
 
 def _gaceta(args: argparse.Namespace) -> int:
@@ -444,6 +469,13 @@ def construir_parser() -> argparse.ArgumentParser:
         "--fecha", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, el último completo)"
     )
     p.set_defaults(funcion=_controlar)
+
+    p = sub.add_parser("publicable", help="decide si atlas.json se publica hoy y anota web/estado.json")
+    p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
+    p.add_argument("--controles", default="", help="código de salida de «atlas controlar»")
+    p.add_argument("--captura", action="append", default=[], help="portal:corrió:código, p. ej. c21:true:0")
+    p.add_argument("--hecho", action="store_true", help="anota que atlas.json se exportó bien")
+    p.set_defaults(funcion=_publicable)
 
     p = sub.add_parser("gaceta", help="normas de construcción nuevas en la Gaceta Municipal de Santa Cruz")
     p.add_argument("--config", type=Path, default=gaceta.RUTA_CONFIG, help="listas y normas ya revisadas")

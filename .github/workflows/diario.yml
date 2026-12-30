@@ -23,12 +23,12 @@
 # `atlas fichas` pide la ficha de los avisos nuevos o cambiados dentro de un corredor (tope diario de
 # 150, 3 s entre pedidos) y guarda la descripción saneada en fichas/ del crudo, nunca en los datos.
 #
-# Publicación (apagada): solo si la variable de repo PUBLICAR_WEB vale «true», se deriva la base y se
-# exporta atlas.json a web/ del repo de datos (privado por ahora). Nunca como artefacto ni Release:
+# Publicación (apagada): solo si la variable de repo PUBLICAR_WEB vale «true» y la corrida no dejó
+# ninguna alerta, se deriva la base y se exporta atlas.json a web/ del repo de datos (privado por ahora). Nunca como artefacto ni Release:
 # en un repo público serían públicos.
 #
 # Este repo es público y sus logs también: aquí nunca se imprime un aviso ni se sube el crudo
-# como artefacto. `atlas capturar`, `normalizar`, `tipo-cambio`, `fichas`, `derivar` y `exportar-web`
+# como artefacto. `atlas capturar`, `normalizar`, `tipo-cambio`, `fichas`, `publicable`, `derivar` y `exportar-web`
 # solo imprimen conteos.
 name: Diario
 
@@ -203,18 +203,33 @@ jobs:
           atlas controlar --datos datos-repo
           echo "codigo=$?" >> "$GITHUB_OUTPUT"
 
-      # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. La base se deriva
-      # en el disco del runner (lleva columnas privadas y nunca sale de ahí); al repo de datos solo va
-      # atlas.json, que tiene solo columnas públicas. El extra `lote` (factibilidad-inmobiliaria y
-      # control-obra fijados a un commit) solo se instala acá: la captura no lo necesita.
-      - name: Derivar y exportar atlas.json
+      # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. Antes de exportar se
+      # decide (atlas/publicacion.py): si un control no pasó o se rompió, o si una captura no quedó completa,
+      # queda el último atlas.json válido. Anota en web/estado.json la última captura completa y la última
+      # publicación, por separado.
+      - name: ¿Se puede publicar?
+        id: publicable
         if: vars.PUBLICAR_WEB == 'true'
+        run: |
+          atlas publicable --datos datos-repo --controles "${{ steps.controles.outputs.codigo }}" \
+            --captura "c21:${{ steps.decidir.outputs.correr_c21 }}:${{ steps.captura.outputs.codigo }}" \
+            --captura "remax:${{ steps.decidir.outputs.correr_remax }}:${{ steps.captura_remax.outputs.codigo }}"
+
+      # La base se deriva en el disco del runner (lleva columnas privadas y nunca sale de ahí); al repo de
+      # datos solo va atlas.json, que tiene solo columnas públicas. Se escribe afuera y se mueve al final: si
+      # derivar o exportar fallan, el archivo anterior queda entero. El extra `lote` (factibilidad-inmobiliaria
+      # y control-obra fijados a un commit) solo se instala acá: la captura no lo necesita.
+      - name: Derivar y exportar atlas.json
+        if: vars.PUBLICAR_WEB == 'true' && steps.publicable.outputs.publicar == 'true'
         run: |
           pip install -e ".[derivar,lote]"
           atlas derivar --datos datos-repo --privado crudo-repo --salida "$RUNNER_TEMP/datos.duckdb"
           atlas exportar-web --duckdb "$RUNNER_TEMP/datos.duckdb" \
-            --salida datos-repo/web/atlas.json --anterior datos-repo/web/atlas.json
+            --salida "$RUNNER_TEMP/atlas.json" --anterior datos-repo/web/atlas.json
+          mv "$RUNNER_TEMP/atlas.json" datos-repo/web/atlas.json
+          atlas publicable --datos datos-repo --hecho
 
+      # Con una alerta sube solo el estado: atlas.json no cambió.
       - name: Empujar atlas.json al repo de datos
         if: vars.PUBLICAR_WEB == 'true'
         env:
@@ -222,7 +237,7 @@ jobs:
         run: |
           source .github/scripts/clave.sh
           fecha="$(TZ=America/La_Paz date +%F)"
-          bash .github/scripts/empujar.sh datos-repo "web ${fecha}: atlas.json" web
+          bash .github/scripts/empujar.sh datos-repo "web ${fecha}: ${{ steps.publicable.outputs.publicar == 'true' && 'atlas.json' || 'sin publicar' }}" web
 
       # Se mira al final, con todo ya guardado: una captura que no quedó completa pone el job en rojo, pero
       # no impidió normalizar ni empujar lo demás.
@@ -245,4 +260,10 @@ jobs:
           }
           revisar C21 "${{ steps.decidir.outputs.correr_c21 }}" "${{ steps.captura.outputs.codigo }}"
           revisar RE/MAX "${{ steps.decidir.outputs.correr_remax }}" "${{ steps.captura_remax.outputs.codigo }}"
+          if [ -n "${{ steps.publicable.outputs.motivos }}" ]; then
+            echo "::error::atlas.json no se publicó: ${{ steps.publicable.outputs.motivos }}. Queda el último válido."; fallo=1
+          fi
+          if [ -n "${{ steps.publicable.outputs.atraso }}" ]; then
+            echo "::error::Hace ${{ steps.publicable.outputs.atraso }} días que no hay una publicación válida."; fallo=1
+          fi
           exit "$fallo"

@@ -171,3 +171,77 @@ def test_comando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest
     assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "mal"))]) == 4
     assert "**volumen** · uno · 2027-03-10" in capsys.readouterr().out
     assert cli.main(["controlar", "--datos", str(tmp_path / "vacio")]) == 4
+
+
+def _huerfanos(h: Historia, dia: date, cuantos: int | None = None) -> None:
+    """Avisos vistos ese día que no están en versiones. Sin ``cuantos``, todos."""
+    ids = sorted(h.vistos[dia])
+    h.vistos[dia] = {f"x{i}" for i in ids[:cuantos]} | set(ids[len(ids) if cuantos is None else cuantos :])
+
+
+@pytest.mark.parametrize("cuantos", [None, 1, 300])
+@pytest.mark.parametrize("hace", [0, 1, 5])
+def test_avisos_sin_version_se_cuentan_y_ese_dia_no_es_normal(cuantos: int | None, hace: int, tmp_path: Path) -> None:
+    """Con los de ayer sin versión, el control de hoy terminaba en KeyError: 'precio'."""
+    historia = Historia()
+    dia = HOY - timedelta(days=hace)
+    total = len(historia.vistos[dia])
+    _huerfanos(historia, dia, cuantos)
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    integridad = [a for a in alertas if a.control == "integridad"]
+    assert [(a.portal, a.fecha) for a in integridad] == [("uno", dia)]
+    assert integridad[0].detalle == f"{cuantos or total} de {total} avisos vistos no tienen versión"
+    if hace:  # el resto de hoy se compara igual, contra los días sanos, y está bien
+        assert alertas == integridad
+
+
+def test_un_dia_completo_sin_avisos_guardados_avisa(tmp_path: Path) -> None:
+    historia = Historia()
+    dia = HOY - timedelta(days=2)
+    del historia.vistos[dia]
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    assert [(a.control, a.fecha) for a in alertas] == [("integridad", dia)]
+
+
+def test_si_casi_ningun_dia_sirve_se_dice_que_no_se_comparo(tmp_path: Path) -> None:
+    historia = Historia()
+    for k in range(1, DIAS - 3):
+        _huerfanos(historia, HOY - timedelta(days=k))
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    assert "solo 3 de 9 días anteriores sirven: no se pudo comparar" in [a.detalle for a in alertas]
+
+
+def test_una_mediana_de_cero_no_corta_el_control() -> None:
+    vacios = [controles.Dia() for _ in range(5)]
+    assert controles.comparar("uno", HOY, controles.Dia(), vacios) == [
+        controles.Alerta("uno", HOY, "congelado", "dos días sin ningún aviso nuevo ni cambiado")
+    ]
+    con = controles.Dia(avisos=50, por_operacion={"venta": 50}, cambiados=1)
+    assert "volumen" in {a.control for a in controles.comparar("uno", HOY, con, vacios)}
+
+
+def test_un_portal_roto_no_deja_sin_control_a_otro(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    historia = Historia()
+    _mitad(historia)
+    datos = historia.guardar(tmp_path)
+    for nombre in ("versiones", "avistamientos", "corridas"):
+        filas = pq.read_table(datos / nombre / "a.parquet").to_pylist()
+        pq.write_table(pa.Table.from_pylist([{**f, "portal": "dos"} for f in filas]), datos / nombre / "b.parquet")
+    huerfanos = pa.Table.from_pylist(
+        [{"portal": "dos", "id_aviso": "x", "fecha": HOY - timedelta(days=1)}]  # solo «dos» queda con uno sin versión
+    )
+    pq.write_table(huerfanos, datos / "avistamientos" / "c.parquet")
+    alertas = controles.revisar(datos, HOY)
+    assert {a.portal for a in alertas if a.control == "volumen"} == {"uno", "dos"}
+    assert {a.portal for a in alertas if a.control == "integridad"} == {"dos"}
+    comparar = controles.comparar
+
+    def se_rompe(portal: str, *resto: Any) -> list[controles.Alerta]:
+        if portal == "dos":
+            raise KeyError("precio")
+        return comparar(portal, *resto)
+
+    monkeypatch.setattr(controles, "comparar", se_rompe)
+    alertas = controles.revisar(datos, HOY)
+    assert ("dos", "interno") in {(a.portal, a.control) for a in alertas}
+    assert ("uno", "volumen") in {(a.portal, a.control) for a in alertas}
