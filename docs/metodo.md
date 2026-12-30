@@ -115,7 +115,10 @@ menos tan completa como la que la escribió (primero «completa», después cant
 último día completo de cada portal con la mediana de los siete anteriores: total de avisos (±10 %), avisos por
 operación (±25 %), parte con precio, superficie, zona y celda y parte en dólares (±5 puntos), mediana del precio
 de venta (±10 %), dos días sin cambios, más de una cuarta parte cambiada en un día, y más de un día sin corrida
-completa. Si algo falla, los datos quedan guardados igual y el job termina en rojo.
+completa. Además, la integridad de lo guardado: un día completo sin avisos, o avisos vistos sin ninguna versión
+(se acepta cero). Ese día se nombra, con la cuenta, y no entra en lo normal de los que siguen. Si un portal no se
+puede revisar, los demás se revisan igual. Si algo falla, los datos quedan guardados igual, `atlas.json` no se
+publica (§21) y el job termina en rojo.
 
 Probado hacia atrás con los datos del 3 al 27 de diciembre de 2026: ninguna falsa alarma y un hecho real. El
 **16 de diciembre RE/MAX pasó de 5.619 a 5.030 avisos en un día**. Salieron 686, volvieron 9, y se fue el 65 %
@@ -573,11 +576,41 @@ enlaces. Está en `outputs/web/atlas-ejemplo.json` para que el sitio trabaje mie
 ## 21. Publicación (apagada)
 
 En `diario.yml`, si la variable de repo `PUBLICAR_WEB` vale `true`, después de empujar los datos se
+decide si se publica (`atlas publicable`, `src/atlas/publicacion.py`) y, si se puede, se
 deriva la base en el disco del runner (`$RUNNER_TEMP`: lleva columnas privadas y nunca sale de ahí), se
 exporta `atlas.json` contra el anterior y se empuja a `web/atlas.json` del **repo de datos** (privado
 por ahora). Nunca se sube como artefacto ni como Release: en un repo público serían públicos (una
 prueba lo comprueba en todos los workflows). La caché del lector vive en el runner y se pierde: mientras
 el lector sea el simulado no importa; con una clave de LLM habrá que guardarla en el crudo.
+
+**Cuándo no se publica.** Con PUBLICAR_WEB en `true`, queda el último `atlas.json` válido si un control no pasó
+(código 4), si los controles se rompieron o no corrieron, o si una captura que corrió no quedó completa (parcial,
+bloqueada, cortada o fallida), o si falta una **fuente obligatoria**. Lo capturado y lo normalizado ya se guardaron antes. El archivo nuevo se escribe
+afuera y se mueve al final, así un corte a la mitad tampoco lo toca. La repesca no publica de nuevo si hoy ya se
+publicó y no capturó nada.
+
+`web/estado.json` lleva por separado la última captura completa de cada portal, la última publicación válida y el
+motivo del último freno. **La señal de una recaída** es cualquier publicación el mismo día que un freno; **el
+umbral**, más de dos días sin una publicación válida: el job lo dice aparte y termina en rojo. `tests/test_publicacion.py`
+corre los pasos del workflow con cada situación.
+
+**Las fuentes que tienen que estar** (`src/atlas/disponibles.py`). Un control que recorre los portales que hay no ve al
+que falta entero: con C21 completo y ninguna fila de RE/MAX no había alerta y se decidía publicar. La lista sale de
+`config/fuentes.yaml`: toda fuente activa, comprobada y con lector es obligatoria. De cada una se escribe en
+`web/estado.json`, haya datos o no:
+
+| Qué | Cuándo no sirve | Qué mirar |
+|---|---|---|
+| Última captura completa | Ninguna, o de hace más de un día | El paso de captura de ese portal |
+| Avisos normalizados de esa captura | Cero, o menos de los que vio la captura | El paso Normalizar y la partición del crudo de ese día |
+| Identificadores | Uno solo vacío o repetido el mismo día | El lector del portal: cambió el campo del id |
+| Avisos sin versión | Uno solo | `atlas normalizar`, que escribe las dos cosas juntas |
+| Con precio | Menos de 90 % (hoy, más de 99 %) | El lector: cambió el campo o la moneda |
+| Con alguna superficie | Menos de 90 % (hoy, más de 99 %) | Igual |
+
+Los cambios contra la propia historia siguen en `controles.py` (§7). Antes de reemplazar el archivo se mira además que el
+nuevo traiga unidades de cada fuente obligatoria (`atlas publicable --verificar`). Para dejar de exigir una fuente hay que
+cambiar su estado en el catálogo, con su motivo.
 
 ## 22. Piloto de lote (`normativa.py`, `lote.py`, `residual.py`, `lote_web.py`, `atlas lote`)
 

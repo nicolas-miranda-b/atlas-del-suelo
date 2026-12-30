@@ -32,8 +32,9 @@ def test_la_publicacion_depende_de_publicar_web() -> None:
     pasos = _pasos("diario.yml")
     publicar = [p for p in pasos if "exportar-web" in p.get("run", "") or "atlas.json" in p.get("name", "")]
     assert len(publicar) == 2
-    for paso in publicar:
-        assert paso["if"] == "vars.PUBLICAR_WEB == 'true'"
+    # Exportar pide además que la corrida no haya dejado alertas; empujar lleva también web/estado.json.
+    assert publicar[0]["if"] == "vars.PUBLICAR_WEB == 'true' && steps.publicable.outputs.publicar == 'true'"
+    assert publicar[1]["if"] == "vars.PUBLICAR_WEB == 'true'"
     # atlas.json va al repo de datos; la base derivada se queda en el disco del runner.
     assert "datos-repo/web/atlas.json" in publicar[0]["run"]
     assert '--salida "$RUNNER_TEMP/datos.duckdb"' in publicar[0]["run"]

@@ -72,7 +72,7 @@ código, los issues y los logs de Actions los puede leer cualquiera. Todo se esc
 
 `humo`, `capturar`, `estado-hoy`, `normalizar`, `tipo-cambio`, `fichas`, `resanear-fichas` (solo con el
 extra base),
-`controlar`, `gaceta`, `derivar`, `corredores-borrador`, `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
+`controlar`, `publicable`, `gaceta`, `derivar`, `corredores-borrador`, `exportar-web` (con el extra `derivar`; con `lote`, suma las claves
 del piloto) y `cobertura` (con el extra `derivar`), y `lote` (con el extra `lote`). Ver el README.
 
 **Cobertura** (`docs/metodo.md` §23): las cifras oficiales y gremiales van a mano en

@@ -11,6 +11,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 
 from atlas import almacen, cli, controles
 
@@ -29,6 +30,7 @@ def _aviso(n: int, dia: date, rng: random.Random) -> Fila:
         "operacion": rng.choices(["venta", "alquiler", "anticretico"], [80, 16, 4])[0],
         "moneda": "USD" if rng.random() < 0.7 else "BOB",
         "precio": float(rng.randint(40, 200) * 1000),
+        "m2_terreno": 200.0,
         "m2_construidos": 80.0 if rng.random() < 0.7 else None,
         "zona": "Z",
         "h3_9": "898b2201677ffff",
@@ -60,7 +62,10 @@ class Historia:
 
     def guardar(self, base: Path) -> Path:
         avistamientos = [{"portal": "uno", "id_aviso": i, "fecha": d} for d, ids in self.vistos.items() for i in ids]
-        corridas = [{"portal": "uno", "fecha": d, "completa": c} for d, c in self.completas.items()]
+        corridas = [
+            {"portal": "uno", "fecha": d, "completa": c, "avisos_vistos": len(self.vistos.get(d, ()))}
+            for d, c in self.completas.items()
+        ]
         for nombre, filas in (
             ("versiones", self.versiones),
             ("avistamientos", avistamientos),
@@ -166,8 +171,86 @@ def test_una_corrida_incompleta_no_entra_en_lo_normal(tmp_path: Path) -> None:
 def test_comando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(almacen, "fecha_bolivia", lambda _: HOY)
     historia = Historia()
-    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "bien"))]) == 0
+    catalogo = tmp_path / "fuentes.yaml"  # el portal inventado, como única fuente obligatoria
+    una = yaml.safe_load(Path("config/fuentes.yaml").read_text(encoding="utf-8"))["fuentes"][0]
+    catalogo.write_text(yaml.safe_dump({"version": 1, "fuentes": [{**una, "id": "uno"}]}), encoding="utf-8")
+    con = ["--fuentes", str(catalogo)]
+    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "bien")), *con]) == 0
     _mitad(historia)
-    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "mal"))]) == 4
+    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "mal")), *con]) == 4
     assert "**volumen** · uno · 2027-03-10" in capsys.readouterr().out
-    assert cli.main(["controlar", "--datos", str(tmp_path / "vacio")]) == 4
+    assert cli.main(["controlar", "--datos", str(tmp_path / "vacio"), *con]) == 4
+
+
+def _huerfanos(h: Historia, dia: date, cuantos: int | None = None) -> None:
+    """Avisos vistos ese día que no están en versiones. Sin ``cuantos``, todos."""
+    ids = sorted(h.vistos[dia])
+    h.vistos[dia] = {f"x{i}" for i in ids[:cuantos]} | set(ids[len(ids) if cuantos is None else cuantos :])
+
+
+@pytest.mark.parametrize("cuantos", [None, 1, 300])
+@pytest.mark.parametrize("hace", [0, 1, 5])
+def test_avisos_sin_version_se_cuentan_y_ese_dia_no_es_normal(cuantos: int | None, hace: int, tmp_path: Path) -> None:
+    """Con los de ayer sin versión, el control de hoy terminaba en KeyError: 'precio'."""
+    historia = Historia()
+    dia = HOY - timedelta(days=hace)
+    total = len(historia.vistos[dia])
+    _huerfanos(historia, dia, cuantos)
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    integridad = [a for a in alertas if a.control == "integridad"]
+    assert [(a.portal, a.fecha) for a in integridad] == [("uno", dia)]
+    assert integridad[0].detalle == f"{cuantos or total} de {total} avisos vistos no tienen versión"
+    if hace:  # el resto de hoy se compara igual, contra los días sanos, y está bien
+        assert alertas == integridad
+
+
+def test_un_dia_completo_sin_avisos_guardados_avisa(tmp_path: Path) -> None:
+    historia = Historia()
+    dia = HOY - timedelta(days=2)
+    del historia.vistos[dia]
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    assert [(a.control, a.fecha) for a in alertas] == [("integridad", dia)]
+
+
+def test_si_casi_ningun_dia_sirve_se_dice_que_no_se_comparo(tmp_path: Path) -> None:
+    historia = Historia()
+    for k in range(1, DIAS - 3):
+        _huerfanos(historia, HOY - timedelta(days=k))
+    alertas = controles.revisar(historia.guardar(tmp_path), HOY)
+    assert "solo 3 de 9 días anteriores sirven: no se pudo comparar" in [a.detalle for a in alertas]
+
+
+def test_una_mediana_de_cero_no_corta_el_control() -> None:
+    vacios = [controles.Dia() for _ in range(5)]
+    assert controles.comparar("uno", HOY, controles.Dia(), vacios) == [
+        controles.Alerta("uno", HOY, "congelado", "dos días sin ningún aviso nuevo ni cambiado")
+    ]
+    con = controles.Dia(avisos=50, por_operacion={"venta": 50}, cambiados=1)
+    assert "volumen" in {a.control for a in controles.comparar("uno", HOY, con, vacios)}
+
+
+def test_un_portal_roto_no_deja_sin_control_a_otro(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    historia = Historia()
+    _mitad(historia)
+    datos = historia.guardar(tmp_path)
+    for nombre in ("versiones", "avistamientos", "corridas"):
+        filas = pq.read_table(datos / nombre / "a.parquet").to_pylist()
+        pq.write_table(pa.Table.from_pylist([{**f, "portal": "dos"} for f in filas]), datos / nombre / "b.parquet")
+    huerfanos = pa.Table.from_pylist(
+        [{"portal": "dos", "id_aviso": "x", "fecha": HOY - timedelta(days=1)}]  # solo «dos» queda con uno sin versión
+    )
+    pq.write_table(huerfanos, datos / "avistamientos" / "c.parquet")
+    alertas = controles.revisar(datos, HOY)
+    assert {a.portal for a in alertas if a.control == "volumen"} == {"uno", "dos"}
+    assert {a.portal for a in alertas if a.control == "integridad"} == {"dos"}
+    comparar = controles.comparar
+
+    def se_rompe(portal: str, *resto: Any) -> list[controles.Alerta]:
+        if portal == "dos":
+            raise KeyError("precio")
+        return comparar(portal, *resto)
+
+    monkeypatch.setattr(controles, "comparar", se_rompe)
+    alertas = controles.revisar(datos, HOY)
+    assert ("dos", "interno") in {(a.portal, a.control) for a in alertas}
+    assert ("uno", "volumen") in {(a.portal, a.control) for a in alertas}
