@@ -11,6 +11,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 
 from atlas import almacen, cli, controles
 
@@ -29,6 +30,7 @@ def _aviso(n: int, dia: date, rng: random.Random) -> Fila:
         "operacion": rng.choices(["venta", "alquiler", "anticretico"], [80, 16, 4])[0],
         "moneda": "USD" if rng.random() < 0.7 else "BOB",
         "precio": float(rng.randint(40, 200) * 1000),
+        "m2_terreno": 200.0,
         "m2_construidos": 80.0 if rng.random() < 0.7 else None,
         "zona": "Z",
         "h3_9": "898b2201677ffff",
@@ -60,7 +62,10 @@ class Historia:
 
     def guardar(self, base: Path) -> Path:
         avistamientos = [{"portal": "uno", "id_aviso": i, "fecha": d} for d, ids in self.vistos.items() for i in ids]
-        corridas = [{"portal": "uno", "fecha": d, "completa": c} for d, c in self.completas.items()]
+        corridas = [
+            {"portal": "uno", "fecha": d, "completa": c, "avisos_vistos": len(self.vistos.get(d, ()))}
+            for d, c in self.completas.items()
+        ]
         for nombre, filas in (
             ("versiones", self.versiones),
             ("avistamientos", avistamientos),
@@ -166,11 +171,15 @@ def test_una_corrida_incompleta_no_entra_en_lo_normal(tmp_path: Path) -> None:
 def test_comando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(almacen, "fecha_bolivia", lambda _: HOY)
     historia = Historia()
-    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "bien"))]) == 0
+    catalogo = tmp_path / "fuentes.yaml"  # el portal inventado, como única fuente obligatoria
+    una = yaml.safe_load(Path("config/fuentes.yaml").read_text(encoding="utf-8"))["fuentes"][0]
+    catalogo.write_text(yaml.safe_dump({"version": 1, "fuentes": [{**una, "id": "uno"}]}), encoding="utf-8")
+    con = ["--fuentes", str(catalogo)]
+    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "bien")), *con]) == 0
     _mitad(historia)
-    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "mal"))]) == 4
+    assert cli.main(["controlar", "--datos", str(historia.guardar(tmp_path / "mal")), *con]) == 4
     assert "**volumen** · uno · 2027-03-10" in capsys.readouterr().out
-    assert cli.main(["controlar", "--datos", str(tmp_path / "vacio")]) == 4
+    assert cli.main(["controlar", "--datos", str(tmp_path / "vacio"), *con]) == 4
 
 
 def _huerfanos(h: Historia, dia: date, cuantos: int | None = None) -> None:

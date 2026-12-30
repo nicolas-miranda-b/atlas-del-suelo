@@ -585,14 +585,32 @@ el lector sea el simulado no importa; con una clave de LLM habrá que guardarla 
 
 **Cuándo no se publica.** Con PUBLICAR_WEB en `true`, queda el último `atlas.json` válido si un control no pasó
 (código 4), si los controles se rompieron o no corrieron, o si una captura que corrió no quedó completa (parcial,
-bloqueada, cortada o fallida). Lo capturado y lo normalizado ya se guardaron antes. El archivo nuevo se escribe
+bloqueada, cortada o fallida), o si falta una **fuente obligatoria**. Lo capturado y lo normalizado ya se guardaron antes. El archivo nuevo se escribe
 afuera y se mueve al final, así un corte a la mitad tampoco lo toca. La repesca no publica de nuevo si hoy ya se
 publicó y no capturó nada.
 
 `web/estado.json` lleva por separado la última captura completa de cada portal, la última publicación válida y el
 motivo del último freno. **La señal de una recaída** es cualquier publicación el mismo día que un freno; **el
 umbral**, más de dos días sin una publicación válida: el job lo dice aparte y termina en rojo. `tests/test_publicacion.py`
-corre los pasos del workflow con las cuatro situaciones.
+corre los pasos del workflow con cada situación.
+
+**Las fuentes que tienen que estar** (`src/atlas/disponibles.py`). Un control que recorre los portales que hay no ve al
+que falta entero: con C21 completo y ninguna fila de RE/MAX no había alerta y se decidía publicar. La lista sale de
+`config/fuentes.yaml`: toda fuente activa, comprobada y con lector es obligatoria. De cada una se escribe en
+`web/estado.json`, haya datos o no:
+
+| Qué | Cuándo no sirve | Qué mirar |
+|---|---|---|
+| Última captura completa | Ninguna, o de hace más de un día | El paso de captura de ese portal |
+| Avisos normalizados de esa captura | Cero, o menos de los que vio la captura | El paso Normalizar y la partición del crudo de ese día |
+| Identificadores | Uno solo vacío o repetido el mismo día | El lector del portal: cambió el campo del id |
+| Avisos sin versión | Uno solo | `atlas normalizar`, que escribe las dos cosas juntas |
+| Con precio | Menos de 90 % (hoy, más de 99 %) | El lector: cambió el campo o la moneda |
+| Con alguna superficie | Menos de 90 % (hoy, más de 99 %) | Igual |
+
+Los cambios contra la propia historia siguen en `controles.py` (§7). Antes de reemplazar el archivo se mira además que el
+nuevo traiga unidades de cada fuente obligatoria (`atlas publicable --verificar`). Para dejar de exigir una fuente hay que
+cambiar su estado en el catálogo, con su motivo.
 
 ## 22. Piloto de lote (`normativa.py`, `lote.py`, `residual.py`, `lote_web.py`, `atlas lote`)
 

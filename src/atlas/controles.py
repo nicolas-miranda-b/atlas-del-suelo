@@ -80,7 +80,10 @@ class Alerta:
 def _tabla(ruta: Path, columnas: list[str], desde: date | None = None) -> list[dict[str, Any]]:
     if not ruta.is_dir():
         return []
-    datos = ds.dataset(ruta, format="parquet", partitioning=None)
+    archivos = sorted(ruta.rglob("*.parquet"))
+    if not archivos:
+        return []
+    datos = ds.dataset(archivos, format="parquet", partitioning=None)
     filtro = pc.field("fecha") >= desde if desde else None
     filas: list[dict[str, Any]] = datos.to_table(columns=columnas, filter=filtro).to_pylist()
     return filas

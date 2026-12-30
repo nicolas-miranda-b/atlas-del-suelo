@@ -11,11 +11,14 @@ cada portal y la última publicación. Una captura al día con una publicación 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
+
+from atlas.disponibles import Estado
 
 #: Días sin una publicación válida a partir de los cuales se avisa aparte, aunque cada corrida diga por qué no salió.
 ATRASO = 2
@@ -36,8 +39,18 @@ class Decision:
     motivos: tuple[str, ...] = ()
 
 
-def decidir(controles: str, capturas: Mapping[str, tuple[bool, str]], publicada: date | None, hoy: date) -> Decision:
-    """``controles`` es el código de salida del paso; ``capturas``, por portal, si corrió ahora y con qué código."""
+def decidir(
+    controles: str,
+    capturas: Mapping[str, tuple[bool, str]],
+    publicada: date | None,
+    hoy: date,
+    fuentes: Mapping[str, Estado],
+) -> Decision:
+    """``controles`` es el código de salida del paso; ``capturas``, por portal, si corrió ahora y con qué código.
+
+    ``fuentes`` es lo que hay de cada fuente obligatoria. Se mira otra vez acá, aunque ``atlas controlar`` ya lo haga:
+    un código 0 dice que el programa terminó, no que dejó datos.
+    """
     motivos = []
     if controles == "4":
         motivos.append("un control de la captura no pasó")
@@ -46,6 +59,14 @@ def decidir(controles: str, capturas: Mapping[str, tuple[bool, str]], publicada:
     for portal, (corrio, codigo) in capturas.items():
         if corrio and codigo != "0":
             motivos.append(f"{portal}: {CAPTURA.get(codigo, f'la captura falló (código {codigo or "ninguno"})')}")
+    if not fuentes:
+        motivos.append("el catálogo no tiene ninguna fuente obligatoria")
+    for portal, estado in fuentes.items():
+        if portal not in capturas:
+            motivos.append(f"{portal}: es obligatoria y el flujo no informó su captura")
+        elif capturas[portal] == (True, "0") and estado.captura != hoy:
+            motivos.append(f"{portal}: la captura terminó bien y no quedó una corrida completa de hoy")
+        motivos.extend(f"{portal}: {problema}" for problema in estado.problemas)
     if motivos:
         return Decision(False, tuple(motivos))
     nada_nuevo = not any(corrio for corrio, _ in capturas.values())
@@ -69,11 +90,17 @@ def fecha_de(estado: Mapping[str, Any], clave: str) -> date | None:
 
 
 def anotar(
-    ruta: Path, hoy: date, completos: Mapping[str, set[date]], decision: Decision | None, publicada: bool = False
+    ruta: Path,
+    hoy: date,
+    completos: Mapping[str, set[date]],
+    decision: Decision | None,
+    publicada: bool = False,
+    fuentes: Mapping[str, Estado] | None = None,
 ) -> dict[str, Any]:
-    """Escribe las dos fechas y, si hoy no se publicó por una alerta, el motivo."""
+    """Escribe las dos fechas, cómo está cada fuente y, si hoy no se publicó por una alerta, el motivo."""
     estado = leer_estado(ruta)
     estado["captura"] = {p: (max(d).isoformat() if d else None) for p, d in sorted(completos.items())}
+    estado["fuentes"] = {p: e.a_json() for p, e in (fuentes or {}).items()}
     estado.setdefault("publicacion", None)
     if publicada:
         estado["publicacion"], estado["bloqueo"] = hoy.isoformat(), None
@@ -82,6 +109,15 @@ def anotar(
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(json.dumps(estado, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     return estado
+
+
+def portales_que_faltan(archivo: Path, esperadas: Iterable[str]) -> list[str]:
+    """Lo que impide que ``archivo`` reemplace al publicado: que no se lea o que no traiga unidades de un portal."""
+    try:
+        unidades = Counter(u.get("f") for u in json.loads(archivo.read_text(encoding="utf-8"))["unidades"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return [f"no se puede leer ({type(error).__name__})"]
+    return [f"no trae ninguna unidad de {p}" for p in esperadas if not unidades[p]]
 
 
 def atrasada(estado: Mapping[str, Any], hoy: date) -> int | None:

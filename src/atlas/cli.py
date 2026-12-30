@@ -23,6 +23,7 @@ from atlas import (
     captura,
     controles,
     corredores,
+    disponibles,
     fichas,
     fuentes,
     gaceta,
@@ -137,9 +138,15 @@ def _tipo_cambio(args: argparse.Namespace) -> int:
     return 0
 
 
+def _obligatorias(args: argparse.Namespace) -> list[str]:
+    return disponibles.obligatorias(fuentes.cargar(args.fuentes))
+
+
 def _controlar(args: argparse.Namespace) -> int:
     hoy = almacen.fecha_bolivia(almacen.ahora_utc())
-    alertas = controles.revisar(args.datos, hoy, args.fecha)
+    # Primero lo que tiene que estar, según el catálogo; después lo que hay, contra su propia historia.
+    estados = disponibles.mirar(args.datos, _obligatorias(args), args.fecha or hoy)
+    alertas = disponibles.alertas(estados, args.fecha or hoy) + controles.revisar(args.datos, hoy, args.fecha)
     texto = controles.resumen_markdown(alertas)
     print(texto)
     _al_resumen_del_job(texto)
@@ -150,17 +157,24 @@ def _publicable(args: argparse.Namespace) -> int:
     """Decide antes de exportar. Sale con 0 también si no se publica: el último paso del job lo pone en rojo."""
     hoy = almacen.fecha_bolivia(almacen.ahora_utc())
     ruta, completos = args.datos / "web" / "estado.json", controles.dias_completos(args.datos)
+    esperadas = _obligatorias(args)
+    if args.verificar:
+        faltan = publicacion.portales_que_faltan(args.verificar, esperadas)
+        for problema in faltan:
+            print(f"::error::atlas.json no reemplaza al anterior: {problema}")
+        return 1 if faltan else 0
+    estados = disponibles.mirar(args.datos, esperadas, hoy)
     if args.hecho:
-        publicacion.anotar(ruta, hoy, completos, None, publicada=True)
+        publicacion.anotar(ruta, hoy, completos, None, publicada=True, fuentes=estados)
         return 0
     capturas: dict[str, tuple[bool, str]] = {}
     for texto in args.captura:
         portal, corrio, codigo = ([*texto.split(":"), "", ""])[:3]
         capturas[portal] = (corrio == "true", codigo)
     decision = publicacion.decidir(
-        args.controles, capturas, publicacion.fecha_de(publicacion.leer_estado(ruta), "publicacion"), hoy
+        args.controles, capturas, publicacion.fecha_de(publicacion.leer_estado(ruta), "publicacion"), hoy, estados
     )
-    estado = publicacion.anotar(ruta, hoy, completos, decision)
+    estado = publicacion.anotar(ruta, hoy, completos, decision, fuentes=estados)
     texto = publicacion.resumen_markdown(decision, estado, hoy)
     print(texto)
     _al_resumen_del_job(texto)
@@ -468,13 +482,16 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--fecha", type=date.fromisoformat, default=None, help="AAAA-MM-DD (por omisión, el último completo)"
     )
+    p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION, help="qué fuentes son obligatorias")
     p.set_defaults(funcion=_controlar)
 
     p = sub.add_parser("publicable", help="decide si atlas.json se publica hoy y anota web/estado.json")
     p.add_argument("--datos", required=True, type=Path, help="clon del repo de datos")
     p.add_argument("--controles", default="", help="código de salida de «atlas controlar»")
     p.add_argument("--captura", action="append", default=[], help="portal:corrió:código, p. ej. c21:true:0")
+    p.add_argument("--verificar", type=Path, default=None, help="atlas.json nuevo: sale con 1 si le falta un portal")
     p.add_argument("--hecho", action="store_true", help="anota que atlas.json se exportó bien")
+    p.add_argument("--fuentes", type=Path, default=fuentes.RUTA_POR_OMISION, help="qué fuentes son obligatorias")
     p.set_defaults(funcion=_publicable)
 
     p = sub.add_parser("gaceta", help="normas de construcción nuevas en la Gaceta Municipal de Santa Cruz")

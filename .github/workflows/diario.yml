@@ -204,8 +204,8 @@ jobs:
           echo "codigo=$?" >> "$GITHUB_OUTPUT"
 
       # Publicación apagada hasta que exista la variable de repo PUBLICAR_WEB = true. Antes de exportar se
-      # decide (atlas/publicacion.py): si un control no pasó o se rompió, o si una captura no quedó completa,
-      # queda el último atlas.json válido. Anota en web/estado.json la última captura completa y la última
+      # decide (atlas/publicacion.py): si un control no pasó o se rompió, si una captura no quedó completa o si falta
+      # una fuente obligatoria de config/fuentes.yaml, queda el último atlas.json válido. Anota en web/estado.json la última captura completa y la última
       # publicación, por separado.
       - name: ¿Se puede publicar?
         id: publicable
@@ -226,6 +226,7 @@ jobs:
           atlas derivar --datos datos-repo --privado crudo-repo --salida "$RUNNER_TEMP/datos.duckdb"
           atlas exportar-web --duckdb "$RUNNER_TEMP/datos.duckdb" \
             --salida "$RUNNER_TEMP/atlas.json" --anterior datos-repo/web/atlas.json
+          atlas publicable --datos datos-repo --verificar "$RUNNER_TEMP/atlas.json"
           mv "$RUNNER_TEMP/atlas.json" datos-repo/web/atlas.json
           atlas publicable --datos datos-repo --hecho
 
@@ -245,7 +246,7 @@ jobs:
         run: |
           fallo=0
           if [ "${{ steps.controles.outputs.codigo }}" != "0" ]; then
-            echo "::error::Un control de volumen, contenido o frescura no pasó (ver el resumen)."; fallo=1
+            echo "::error::Un control de fuentes, volumen, contenido o frescura no pasó (ver el resumen)."; fallo=1
           fi
           revisar() {
             portal="$1"; corrio="$2"; codigo="$3"
